@@ -3,9 +3,9 @@
 //! the app at once, before the front end saves and runs are cancelled.
 
 use serde::Deserialize;
-use tauri::menu::{Menu, MenuItem};
 #[cfg(target_os = "macos")]
-use tauri::menu::{PredefinedMenuItem, Submenu};
+use tauri::menu::{AboutMetadata, PredefinedMenuItem, Submenu};
+use tauri::menu::{Menu, MenuItem};
 use tauri::{AppHandle, Runtime};
 
 /// The id of the Quit item.
@@ -18,13 +18,22 @@ pub const QUIT_ID: &str = "quit";
 pub fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let menu = Menu::default(app)?;
     let name = app.package_info().name.clone();
+    // As in Tauri's default menu.
+    let config = app.config();
+    let about = AboutMetadata {
+        name: Some(name.clone()),
+        version: Some(app.package_info().version.to_string()),
+        copyright: config.bundle.copyright.clone(),
+        authors: config.bundle.publisher.clone().map(|p| vec![p]),
+        ..Default::default()
+    };
     let quit = MenuItem::with_id(app, QUIT_ID, &name, true, Some("CmdOrCtrl+Q"))?;
     let app_submenu = Submenu::with_items(
         app,
         &name,
         true,
         &[
-            &PredefinedMenuItem::about(app, None, None)?,
+            &PredefinedMenuItem::about(app, None, Some(about))?,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::services(app, None)?,
             &PredefinedMenuItem::separator(app)?,

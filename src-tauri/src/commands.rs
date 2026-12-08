@@ -1200,20 +1200,23 @@ mod tests {
             left = browser_processes();
         }
         assert!(left.is_empty(), "browser processes left behind: {left:?}");
-        let still_alive: Vec<_> = {
-            use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
-            let mut sys = System::new().unwrap();
-            sys.refresh_processes_specifics(
-                ProcessesToUpdate::Some(&browsers),
-                true,
-                ProcessRefreshKind::nothing(),
-            );
-            browsers
-                .iter()
-                .filter(|pid| sys.process(**pid).is_some())
-                .collect()
-        };
-        assert!(still_alive.is_empty(), "orphaned: {still_alive:?}");
+        let orphans = still_alive(&browsers);
+        assert!(orphans.is_empty(), "orphaned: {orphans:?}");
+    }
+
+    /// Which of `pids` still exist, wherever they were reparented to.
+    fn still_alive(pids: &[sysinfo::Pid]) -> Vec<sysinfo::Pid> {
+        use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+        let mut sys = System::new().unwrap();
+        sys.refresh_processes_specifics(
+            ProcessesToUpdate::Some(pids),
+            true,
+            ProcessRefreshKind::nothing(),
+        );
+        pids.iter()
+            .copied()
+            .filter(|pid| sys.process(*pid).is_some())
+            .collect()
     }
 
     /// Waits up to 3 s for this process's browser processes to be gone.
@@ -1268,5 +1271,8 @@ mod tests {
 
         let left = no_browsers_left().await;
         assert!(left.is_empty(), "browser processes left behind: {left:?}");
+        // Helpers reparented after the kill are no descendants any more.
+        let orphans = still_alive(&browsers);
+        assert!(orphans.is_empty(), "orphaned: {orphans:?}");
     }
 }

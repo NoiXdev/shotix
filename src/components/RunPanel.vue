@@ -25,7 +25,8 @@ const shortcut = computed(() => (isMac ? ['⌘', '↵'] : [t('ctrlKey'), '↵'])
 function onKey(e: KeyboardEvent) {
   if (e.key !== 'Enter' || e.repeat || !(isMac ? e.metaKey : e.ctrlKey)) return
   // Enter confirms a word being composed, and a dialog owns the keyboard.
-  if (e.isComposing || document.querySelector('[role="dialog"]')) return
+  // (Danger confirmations are alert dialogs.)
+  if (e.isComposing || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
   e.preventDefault()
   if (!props.disabled && state.value !== 'running') emit('start')
 }
@@ -41,13 +42,16 @@ function label(shot: ShotInfo) {
 
 /** A finished or failed run, kept in view until the next one starts. */
 const hasResult = computed(() => summary.value !== null || rows.value.length > 0)
-/** A run that failed after some shots: its error takes the status line. */
+/**
+ * The rows of a run that failed, without a result line of their own: the
+ * failure, or why a later run did not start, takes the status line.
+ */
 const failedRun = computed(
   () =>
     state.value !== 'running' &&
     summary.value === null &&
     rows.value.length > 0 &&
-    message.value?.key === 'runFailed',
+    message.value !== null,
 )
 
 const result = computed(() => {

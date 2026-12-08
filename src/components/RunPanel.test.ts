@@ -1,5 +1,7 @@
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ConfirmDialog } from '@noix-dev/brix-vue'
+import { mount } from '@vue/test-utils'
 import { effectScope, nextTick, type EffectScope } from 'vue'
 import { i18n } from '../i18n'
 import * as api from '../lib/api'
@@ -287,5 +289,37 @@ describe('RunPanel', () => {
     ready('/data/browser/chrome')
     await setup
     expect(run.state.value).toBe('done')
+  })
+
+  it('the shortcut waits while a danger confirmation is open', async () => {
+    onMac(true)
+    const { wrapper } = await mountPanel()
+    const confirm = mount(ConfirmDialog, {
+      props: { open: true, title: 'Delete', tone: 'danger' },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    expect(document.querySelector('[role="alertdialog"]')).not.toBeNull()
+    try {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true }))
+      expect(wrapper.emitted('start')).toBeUndefined()
+    } finally {
+      confirm.unmount()
+    }
+  })
+
+  it('a validation error after a failed run takes the status line', async () => {
+    const { wrapper, run } = await mountPanel()
+    let fail!: (e: unknown) => void
+    vi.mocked(api.runShoot).mockReturnValue(new Promise((_, reject) => (fail = reject)))
+    const started = run.start(['https://example.com/'], testSettings())
+    emit({ type: 'ok', ...shot(1) })
+    fail('crashed')
+    await started
+    await run.start(['not a url'], testSettings())
+    await nextTick()
+    expect(wrapper.get('[data-testid="run-status"]').text()).toBe('Not a valid URL: not a url')
+    expect(wrapper.text().match(/Not a valid URL/g)).toHaveLength(1)
+    expect(wrapper.findAll('[data-testid="run-row"]')).toHaveLength(1)
   })
 })
