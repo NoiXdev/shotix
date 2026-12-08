@@ -280,11 +280,12 @@ pub async fn run_shoot<R: Runtime>(
             return Err(message);
         }
     };
-    engine::shoot(
+    engine::shoot_recorded(
         Job { urls, settings },
         &browser,
         |event| emit(&app, &event),
         run.token.clone(),
+        &state.browsers,
     )
     .await
     .map_err(message)
@@ -1213,5 +1214,59 @@ mod tests {
                 .collect()
         };
         assert!(still_alive.is_empty(), "orphaned: {still_alive:?}");
+    }
+
+    /// Waits up to 3 s for this process's browser processes to be gone.
+    async fn no_browsers_left() -> Vec<sysinfo::Pid> {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut left = browser_processes();
+        while !left.is_empty() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            left = browser_processes();
+        }
+        left
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn forced_exit_during_run_kills_the_browser() {
+        let root = tempfile::tempdir().unwrap();
+        let site = hanging_site().await;
+        let app = app_with(root.path(), Some(test_browser()));
+        let (shot_tx, mut shot_rx) = tokio::sync::mpsc::unbounded_channel();
+        app.listen_any(EVENT, move |e| {
+            if e.payload().contains(r#""type":"shot""#) {
+                let _ = shot_tx.send(());
+            }
+        });
+        let handle = app.handle().clone();
+        let out = root.path().join("out");
+        let _run = tokio::spawn(async move {
+            run_shoot(handle.clone(), handle.state(), vec![site], settings(&out)).await
+        });
+        tokio::time::timeout(Duration::from_secs(30), shot_rx.recv())
+            .await
+            .expect("the run must start a shot");
+
+        let state = app.state::<AppState>();
+        let recorded = state.browsers.pids();
+        assert_eq!(recorded.len(), 1, "the run's browser must be recorded");
+        let browsers = browser_processes();
+        assert!(
+            browsers.contains(&sysinfo::Pid::from_u32(recorded[0])),
+            "the recorded process is the run's browser"
+        );
+
+        // The process is ending: no time to wait for the run.
+        let handle = app.handle().clone();
+        tokio::task::spawn_blocking(move || {
+            crate::on_exit(&handle.state::<AppState>(), Duration::ZERO)
+        })
+        .await
+        .unwrap();
+        assert!(state.is_exiting());
+        assert!(state.browsers.pids().is_empty());
+
+        let left = no_browsers_left().await;
+        assert!(left.is_empty(), "browser processes left behind: {left:?}");
     }
 }

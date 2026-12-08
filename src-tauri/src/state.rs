@@ -7,6 +7,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use shotix_core::browser::{self, BrowserSource};
+use shotix_core::engine::BrowserProcesses;
 use shotix_core::library::Library;
 use shotix_core::paths;
 use tokio::sync::watch;
@@ -63,6 +64,8 @@ pub struct AppState {
     exiting: AtomicBool,
     /// Number of runs, browser downloads and library saves in progress.
     active: watch::Sender<usize>,
+    /// The browsers of runs in progress, killed when the app ends before them.
+    pub browsers: BrowserProcesses,
 }
 
 impl AppState {
@@ -79,6 +82,7 @@ impl AppState {
             shutdown: CancellationToken::new(),
             exiting: AtomicBool::new(false),
             active: watch::Sender::new(0),
+            browsers: BrowserProcesses::default(),
         }
     }
 

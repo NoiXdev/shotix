@@ -11,6 +11,9 @@ use state::{AppPaths, AppState};
 
 /// How long the app waits on close for a cancelled run to shut its browser down.
 const EXIT_GRACE: Duration = Duration::from_secs(5);
+/// How long the app waits for runs to end when the system ends it (⌘Q or
+/// Quit in the Dock on macOS, logout), where it cannot delay the end.
+const TERMINATE_GRACE: Duration = Duration::from_millis(2500);
 /// How long a close request waits for the front end to let the window close
 /// (it saves pending edits first, for at most 3 s) before the app quits anyway.
 const CLOSE_FALLBACK: Duration = Duration::from_secs(6);
@@ -42,6 +45,19 @@ fn quit_then<R: Runtime>(app: &AppHandle<R>, exit: impl FnOnce(&AppHandle<R>) + 
         app.state::<AppState>().wait_idle(EXIT_GRACE).await;
         exit(&app);
     });
+}
+
+/// The process is ending, with or without `quit()` before (on macOS,
+/// `terminate:` from the Dock or a logout goes straight to `RunEvent::Exit`).
+/// Unless already exiting, cancels runs and downloads and waits for them at
+/// most `limit`; then kills any browser still running, since its session will
+/// never be dropped.
+fn on_exit(state: &AppState, limit: Duration) {
+    if state.begin_exit() {
+        state.shutdown();
+        tauri::async_runtime::block_on(state.wait_idle(limit));
+    }
+    state.browsers.kill_all();
 }
 
 /// Closing the main window. The front end listens for the close request, so
@@ -100,15 +116,15 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("cannot start Shotix")
-        .run(|app, event| {
+        .run(|app, event| match event {
             // The main window closed (after the front end saved) or an exit was
             // requested: cancel runs and wait for work in progress first.
-            if let RunEvent::ExitRequested { api, .. } = event
-                && !app.state::<AppState>().is_exiting()
-            {
+            RunEvent::ExitRequested { api, .. } if !app.state::<AppState>().is_exiting() => {
                 api.prevent_exit();
                 quit(app);
             }
+            RunEvent::Exit => on_exit(&app.state::<AppState>(), TERMINATE_GRACE),
+            _ => {}
         });
 }
 
