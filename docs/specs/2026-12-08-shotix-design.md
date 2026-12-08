@@ -209,7 +209,9 @@ for now.
   noted). A preset file holds name + Settings. Importing a collection whose
   preset name already exists asks whether to link it or keep its own
   settings; importing a preset with an existing name asks to replace or keep
-  both. `examples/example.shotix.json` is a preset file.
+  both. `examples/example.shotix.json` is a preset file. The output folder
+  (`out`) is machine-specific and not exchanged, just like the browser path:
+  exports omit it, and an import uses the importer's default folder.
 - **CLI**: `shotix <url|urls.txt>... [flags]` keeps today's flags (`--sizes`,
   `--widths`, `--height`, `--dpr`, `--theme`, `--out`, `--mobile`, `--hide`,
   `--wait`, `--timeout`) and adds `--cookie name=value` (repeatable),

@@ -3,7 +3,7 @@
 use std::io;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::library::{Collection, Library, Preset};
 use crate::settings::Settings;
@@ -38,13 +38,25 @@ pub enum ExchangeBody {
     Collection {
         name: String,
         urls: Vec<String>,
+        #[serde(serialize_with = "without_out")]
         settings: Settings,
         preset_name: Option<String>,
     },
     Preset {
         name: String,
+        #[serde(serialize_with = "without_out")]
         settings: Settings,
     },
+}
+
+/// The output folder is machine-specific, like the browser path, so exchange
+/// files never carry it. A file that has one is still read (the CLI honours it).
+fn without_out<S: Serializer>(settings: &Settings, serializer: S) -> Result<S::Ok, S::Error> {
+    let mut value = serde_json::to_value(settings).map_err(serde::ser::Error::custom)?;
+    if let Some(fields) = value.as_object_mut() {
+        fields.remove("out");
+    }
+    value.serialize(serializer)
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -169,12 +181,21 @@ fn unique_name<'a>(base: &str, existing: impl Iterator<Item = &'a str> + Clone) 
 /// conflict the item is added as-is and `choice` is ignored. With a conflict,
 /// the choice must fit the conflict kind, otherwise nothing changes and an
 /// error is returned.
+///
+/// The imported settings always get `default_out` as their output folder; an
+/// `out` in the file is ignored because it belongs to another machine.
 pub fn apply_import(
     lib: &mut Library,
-    f: ExchangeFile,
+    mut f: ExchangeFile,
     choice: ImportChoice,
+    default_out: &Path,
 ) -> Result<String, ImportError> {
     use ImportChoice::*;
+    match &mut f.body {
+        ExchangeBody::Collection { settings, .. } | ExchangeBody::Preset { settings, .. } => {
+            settings.out = default_out.to_path_buf();
+        }
+    }
     let conflict = check_import(lib, &f);
     match (f.body, conflict, choice) {
         (
@@ -272,6 +293,19 @@ mod tests {
         }
     }
 
+    /// The importer's output folder, passed to every import.
+    fn here() -> &'static Path {
+        Path::new("/importer/Shotix")
+    }
+
+    /// `s(dpr)` as stored by an import: with the importer's output folder.
+    fn imported(dpr: f64) -> Settings {
+        Settings {
+            out: here().to_path_buf(),
+            ..s(dpr)
+        }
+    }
+
     fn preset_file(name: &str, dpr: f64) -> ExchangeFile {
         ExchangeFile {
             schema: 1,
@@ -341,6 +375,73 @@ mod tests {
     }
 
     #[test]
+    fn exports_never_carry_the_output_folder() {
+        let mut l = lib();
+        let own = Settings {
+            out: "/Users/someone/Pictures/Shotix".into(),
+            ..s(2.0)
+        };
+        l.presets[0].settings = own.clone();
+        l.collections.push(Collection {
+            id: "c".into(),
+            name: "c".into(),
+            urls: vec![],
+            settings: Some(own),
+            preset_id: None,
+        });
+        for f in [
+            export_preset(&l, "standard").unwrap(),
+            export_collection(&l, "c").unwrap(),
+        ] {
+            let v = serde_json::to_value(&f).unwrap();
+            assert_eq!(v["settings"]["dpr"], 2.0);
+            assert!(v["settings"].get("out").is_none(), "{v}");
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("x.shotix.json");
+            write_exchange(&path, &f).unwrap();
+            let text = std::fs::read_to_string(&path).unwrap();
+            assert!(!text.contains("\"out\""), "{text}");
+            assert!(!text.contains("someone"), "{text}");
+        }
+    }
+
+    #[test]
+    fn import_always_uses_the_callers_output_folder() {
+        let elsewhere = Settings {
+            out: "/exporter/Pictures/Shotix".into(),
+            ..s(6.0)
+        };
+        let mut l = lib();
+        let f = ExchangeFile {
+            schema: 1,
+            body: ExchangeBody::Preset {
+                name: "P".into(),
+                settings: elsewhere.clone(),
+            },
+        };
+        let id = apply_import(&mut l, f.clone(), ImportChoice::KeepBoth, here()).unwrap();
+        let p = |l: &Library, id: &str| l.presets.iter().find(|p| p.id == id).unwrap().clone();
+        assert_eq!(p(&l, &id).settings, imported(6.0));
+        let id = apply_import(&mut l, f, ImportChoice::Replace, here()).unwrap();
+        assert_eq!(p(&l, &id).settings, imported(6.0));
+
+        let f = ExchangeFile {
+            schema: 1,
+            body: ExchangeBody::Collection {
+                name: "C".into(),
+                urls: vec![],
+                settings: elsewhere,
+                preset_name: None,
+            },
+        };
+        let id = apply_import(&mut l, f.clone(), ImportChoice::KeepOwnSettings, here()).unwrap();
+        let c = |l: &Library, id: &str| l.collections.iter().find(|c| c.id == id).unwrap().clone();
+        assert_eq!(c(&l, &id).settings, Some(imported(6.0)));
+        let id = apply_import(&mut l, f, ImportChoice::Replace, here()).unwrap();
+        assert_eq!(c(&l, &id).settings, Some(imported(6.0)));
+    }
+
+    #[test]
     fn example_file_parses_as_preset() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/example.shotix.json");
         let f = read_exchange(&path).unwrap();
@@ -398,15 +499,22 @@ mod tests {
             &mut l,
             collection_file("New", None),
             ImportChoice::KeepOwnSettings,
+            here(),
         )
         .unwrap();
         let c = l.collections.iter().find(|c| c.id == id).unwrap();
-        assert_eq!(c.settings, Some(s(9.0)));
+        assert_eq!(c.settings, Some(imported(9.0)));
         assert_eq!(c.preset_id, None);
-        let pid = apply_import(&mut l, preset_file("Fresh", 4.0), ImportChoice::Replace).unwrap();
+        let pid = apply_import(
+            &mut l,
+            preset_file("Fresh", 4.0),
+            ImportChoice::Replace,
+            here(),
+        )
+        .unwrap();
         assert_eq!(
             l.presets.iter().find(|p| p.id == pid).unwrap().settings,
-            s(4.0)
+            imported(4.0)
         );
     }
 
@@ -417,6 +525,7 @@ mod tests {
             &mut l,
             collection_file("New", Some("Standard")),
             ImportChoice::LinkToExistingPreset,
+            here(),
         )
         .unwrap();
         let c = l.collections.iter().find(|c| c.id == id).unwrap();
@@ -431,10 +540,11 @@ mod tests {
             &mut l,
             collection_file("New", Some("Standard")),
             ImportChoice::KeepOwnSettings,
+            here(),
         )
         .unwrap();
         let c = l.collections.iter().find(|c| c.id == id).unwrap();
-        assert_eq!(c.settings, Some(s(9.0)));
+        assert_eq!(c.settings, Some(imported(9.0)));
         assert_eq!(c.preset_id, None);
     }
 
@@ -445,18 +555,21 @@ mod tests {
             &mut l,
             collection_file("Shop", None),
             ImportChoice::KeepOwnSettings,
+            here(),
         )
         .unwrap();
         let second = apply_import(
             &mut l,
             collection_file("Shop", None),
             ImportChoice::KeepBoth,
+            here(),
         )
         .unwrap();
         let third = apply_import(
             &mut l,
             collection_file("Shop", None),
             ImportChoice::KeepBoth,
+            here(),
         )
         .unwrap();
         let name = |id: &str| {
@@ -471,7 +584,13 @@ mod tests {
         assert_eq!(name(&third), "Shop (3)");
         assert_eq!(l.collections.len(), 3);
 
-        let p = apply_import(&mut l, preset_file("Standard", 5.0), ImportChoice::KeepBoth).unwrap();
+        let p = apply_import(
+            &mut l,
+            preset_file("Standard", 5.0),
+            ImportChoice::KeepBoth,
+            here(),
+        )
+        .unwrap();
         assert_eq!(
             l.presets.iter().find(|x| x.id == p).unwrap().name,
             "Standard (2)"
@@ -489,22 +608,28 @@ mod tests {
             &mut l,
             collection_file("Shop", None),
             ImportChoice::KeepOwnSettings,
+            here(),
         )
         .unwrap();
         let mut f = collection_file("Shop", None);
         if let ExchangeBody::Collection { urls, .. } = &mut f.body {
             *urls = vec!["https://b.test".into()];
         }
-        let replaced = apply_import(&mut l, f, ImportChoice::Replace).unwrap();
+        let replaced = apply_import(&mut l, f, ImportChoice::Replace, here()).unwrap();
         assert_eq!(replaced, first);
         assert_eq!(l.collections.len(), 1);
         assert_eq!(l.collections[0].urls, vec!["https://b.test"]);
 
-        let pid =
-            apply_import(&mut l, preset_file("Standard", 7.0), ImportChoice::Replace).unwrap();
+        let pid = apply_import(
+            &mut l,
+            preset_file("Standard", 7.0),
+            ImportChoice::Replace,
+            here(),
+        )
+        .unwrap();
         assert_eq!(pid, "standard");
         assert_eq!(l.presets.len(), 1);
-        assert_eq!(l.presets[0].settings, s(7.0));
+        assert_eq!(l.presets[0].settings, imported(7.0));
     }
 
     #[test]
@@ -515,7 +640,8 @@ mod tests {
             apply_import(
                 &mut l,
                 collection_file("New", Some("Standard")),
-                ImportChoice::Replace
+                ImportChoice::Replace,
+                here()
             )
             .is_err()
         );
@@ -523,7 +649,8 @@ mod tests {
             apply_import(
                 &mut l,
                 collection_file("New", Some("Standard")),
-                ImportChoice::KeepBoth
+                ImportChoice::KeepBoth,
+                here()
             )
             .is_err()
         );
@@ -532,7 +659,8 @@ mod tests {
             apply_import(
                 &mut l,
                 preset_file("Standard", 1.0),
-                ImportChoice::KeepOwnSettings
+                ImportChoice::KeepOwnSettings,
+                here()
             )
             .is_err()
         );
@@ -540,7 +668,8 @@ mod tests {
             apply_import(
                 &mut l,
                 preset_file("Standard", 1.0),
-                ImportChoice::LinkToExistingPreset
+                ImportChoice::LinkToExistingPreset,
+                here()
             )
             .is_err()
         );
