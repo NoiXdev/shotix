@@ -14,6 +14,12 @@ name = "shotix_app"
 name = "shotix-app"
 path = "src/main.rs"
 
+# Menus can only be built on the main thread on macOS, which libtest does
+# not run tests on.
+[[test]]
+name = "menu"
+harness = false
+
 [build-dependencies]
 tauri-build.workspace = true
 

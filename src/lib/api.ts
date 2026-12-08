@@ -120,6 +120,11 @@ export function onEngineEvent(cb: (event: EngineEvent) => void): Promise<Unliste
   return listen<EngineEvent>(ENGINE_EVENT, (e) => cb(e.payload))
 }
 
+/** Names the app menu's items in the UI language (macOS; elsewhere a no-op). */
+export function setMenuLabels(labels: { quit: string }): Promise<void> {
+  return invoke('set_menu_labels', { labels })
+}
+
 /** The app's own version. */
 export function appVersion(): Promise<string> {
   return getVersion()

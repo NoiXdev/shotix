@@ -22,6 +22,7 @@ beforeEach(() => {
   vi.mocked(api.ensureBrowser).mockResolvedValue('/data/browser/chrome')
   vi.mocked(api.checkUpdate).mockResolvedValue(null)
   vi.mocked(api.appVersion).mockResolvedValue('1.2.1')
+  vi.mocked(api.setMenuLabels).mockResolvedValue()
   localStorage.clear()
   useLibrary().lib.value = null
 })
@@ -101,6 +102,14 @@ describe('App', () => {
     await nextTick()
     expect(useLibrary().lib.value!.language).toBe('fr')
     expect(wrapper.text()).toContain('Tailles')
+  })
+
+  it('names the Quit menu item in the UI language', async () => {
+    const wrapper = await mountApp(withLanguage('de'))
+    expect(api.setMenuLabels).toHaveBeenLastCalledWith({ quit: 'Shotix beenden' })
+    wrapper.findComponent(AppHeader).vm.$emit('update:modelValue', 'fr')
+    await flushPromises()
+    expect(api.setMenuLabels).toHaveBeenLastCalledWith({ quit: 'Quitter Shotix' })
   })
 
   it('shows the read-only and recovery notices', async () => {

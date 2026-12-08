@@ -1,6 +1,9 @@
 //! The Shotix desktop app: a Tauri shell over `shotix-core`.
 
 mod commands;
+// Public for tests/menu.rs, whose menu checks need the main thread.
+#[doc(hidden)]
+pub mod menu;
 mod state;
 
 use std::time::Duration;
@@ -47,6 +50,15 @@ fn quit_then<R: Runtime>(app: &AppHandle<R>, exit: impl FnOnce(&AppHandle<R>) + 
     });
 }
 
+/// Quit from the menu: closes the main window, so the front end saves first
+/// (see `on_close_requested`); without a window, quits directly.
+fn close_main<R: Runtime>(app: &AppHandle<R>) {
+    match app.get_webview_window("main") {
+        Some(window) if window.close().is_ok() => {}
+        _ => quit(app),
+    }
+}
+
 /// The process is ending, with or without `quit()` before (on macOS,
 /// `terminate:` from the Dock or a logout goes straight to `RunEvent::Exit`).
 /// Unless already exiting, cancels runs and downloads and waits for them at
@@ -82,7 +94,11 @@ pub fn run() {
         AppPaths::from_env(),
         std::env::var_os("SHOTIX_CHROME").map(Into::into),
     );
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Only macOS has an app menu; its Quit closes the window like the close button.
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu::app_menu);
+    builder
         // First, so a second launch exits before anything else starts.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             focus_main(app)
@@ -108,7 +124,13 @@ pub fn run() {
             commands::import_exchange,
             commands::apply_import,
             commands::check_update,
+            menu::set_menu_labels,
         ])
+        .on_menu_event(|app, event| {
+            if event.id() == menu::QUIT_ID {
+                close_main(app);
+            }
+        })
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, WindowEvent::CloseRequested { .. }) {
                 on_close_requested(window.app_handle(), CLOSE_FALLBACK, |app| app.exit(0));

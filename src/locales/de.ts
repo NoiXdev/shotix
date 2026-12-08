@@ -123,6 +123,9 @@ const de: Messages = {
   updateAction: 'Herunterladen',
   dismiss: 'Hinweis schließen',
 
+  // App menu
+  quitApp: 'Shotix beenden',
+
   // Dialogs
   close: 'Schließen',
   confirm: 'Bestätigen',

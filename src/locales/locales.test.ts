@@ -130,6 +130,8 @@ describe('catalogues', () => {
       'runFailed',
       'megabytes',
       'megabytesSoFar',
+      'shotMessage',
+      'quitApp',
     ]
     for (const key of required) expect(messages.en, key).toHaveProperty(key)
     // `more` became `advanced`.

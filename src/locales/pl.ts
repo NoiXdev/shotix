@@ -125,6 +125,9 @@ const pl: Messages = {
   updateAction: 'Pobierz',
   dismiss: 'Zamknij powiadomienie',
 
+  // App menu
+  quitApp: 'Zakończ Shotix',
+
   // Dialogs
   close: 'Zamknij',
   confirm: 'Potwierdź',

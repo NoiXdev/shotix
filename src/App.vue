@@ -32,7 +32,11 @@ const language = computed<Lang>({
 })
 watch(
   () => i18n.global.locale.value,
-  (lang) => (document.documentElement.lang = lang),
+  (lang) => {
+    document.documentElement.lang = lang
+    // The menu has no catalogue of its own; a failure leaves the old label.
+    api.setMenuLabels({ quit: t('quitApp') }).catch(() => {})
+  },
   { immediate: true },
 )
 

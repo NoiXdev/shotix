@@ -123,6 +123,9 @@ const en = {
   updateAction: 'Download',
   dismiss: 'Dismiss notice',
 
+  // App menu
+  quitApp: 'Quit Shotix',
+
   // Dialogs
   close: 'Close',
   confirm: 'Confirm',
