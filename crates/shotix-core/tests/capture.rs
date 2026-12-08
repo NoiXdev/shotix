@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use shotix_core::engine::{EngineError, Job, shoot};
+use shotix_core::engine::{BrowserProcesses, EngineError, Job, shoot, shoot_recorded};
 use shotix_core::events::{Event, Summary};
 use shotix_core::settings::{Cookie, Settings, Theme};
 use tokio_util::sync::CancellationToken;
@@ -564,4 +564,40 @@ async fn file_names_follow_namer() {
         assert!(f.is_absolute(), "{}", f.display());
         assert!(f.is_file(), "{}", f.display());
     }
+}
+
+#[tokio::test]
+async fn a_run_records_its_browser_while_it_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let site = support::serve().await;
+    let browser = support::browser().await;
+    let processes = BrowserProcesses::default();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let (watch, sink) = (processes.clone(), seen.clone());
+    let summary = shoot_recorded(
+        Job {
+            urls: vec![site.join("basic.html").unwrap()],
+            settings: settings(dir.path()),
+        },
+        &browser,
+        move |event| {
+            if matches!(event, Event::Shot(_)) {
+                sink.lock().unwrap().extend(watch.pids());
+            }
+        },
+        CancellationToken::new(),
+        &processes,
+    )
+    .await
+    .unwrap();
+    assert_eq!(summary.done, 1);
+    assert_eq!(
+        seen.lock().unwrap().len(),
+        1,
+        "the browser was not recorded"
+    );
+    assert!(
+        processes.pids().is_empty(),
+        "a closed browser stays recorded"
+    );
 }

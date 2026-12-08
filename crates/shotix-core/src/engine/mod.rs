@@ -2,6 +2,10 @@
 
 mod network_idle;
 mod page;
+mod processes;
+
+pub use processes::BrowserProcesses;
+use processes::Registration;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -67,6 +71,18 @@ pub async fn shoot(
     on_event: impl Fn(Event) + Send + Sync,
     cancel: CancellationToken,
 ) -> Result<Summary, EngineError> {
+    shoot_recorded(job, browser, on_event, cancel, &BrowserProcesses::default()).await
+}
+
+/// `shoot`, recording its browser in `processes` while it runs, so a host
+/// that ends before the run can still kill it.
+pub async fn shoot_recorded(
+    job: Job,
+    browser: &Path,
+    on_event: impl Fn(Event) + Send + Sync,
+    cancel: CancellationToken,
+    processes: &BrowserProcesses,
+) -> Result<Summary, EngineError> {
     let Job { urls, settings } = job;
     let fatal = |e: EngineError| {
         on_event(Event::Fatal {
@@ -92,15 +108,19 @@ pub async fn shoot(
 
     let navigation_timeout = navigation_timeout(settings.timeout);
     if total > 0
-        && let Some(session) =
-            Session::launch_unless_cancelled(browser, command_timeout(navigation_timeout), &cancel)
-                .await
-                .map_err(|message| {
-                    fatal(EngineError::Browser {
-                        path: browser.to_path_buf(),
-                        message,
-                    })
-                })?
+        && let Some(session) = Session::launch_unless_cancelled(
+            browser,
+            command_timeout(navigation_timeout),
+            processes,
+            &cancel,
+        )
+        .await
+        .map_err(|message| {
+            fatal(EngineError::Browser {
+                path: browser.to_path_buf(),
+                message,
+            })
+        })?
     {
         let cookies = cookie_params(&settings.cookies, &urls);
         let hide_rules = hide_rules(&settings.hide);
@@ -258,10 +278,16 @@ struct Session {
     browser: Browser,
     handler: JoinHandle<()>,
     _profile: tempfile::TempDir,
+    /// Dropped last: the browser is killed and its profile removed by then.
+    _recorded: Option<Registration>,
 }
 
 impl Session {
-    async fn launch(path: &Path, request_timeout: Duration) -> Result<Session, String> {
+    async fn launch(
+        path: &Path,
+        request_timeout: Duration,
+        processes: &BrowserProcesses,
+    ) -> Result<Session, String> {
         let profile = tempfile::Builder::new()
             .prefix("shotix-profile-")
             .tempdir()
@@ -274,13 +300,19 @@ impl Session {
             .request_timeout(request_timeout)
             .arg("ignore-certificate-errors")
             .build()?;
-        let (browser, mut handler) = Browser::launch(config).await.map_err(|e| e.to_string())?;
+        let (mut browser, mut handler) =
+            Browser::launch(config).await.map_err(|e| e.to_string())?;
+        let recorded = browser
+            .get_mut_child()
+            .and_then(|child| child.as_mut_inner().id())
+            .map(|pid| processes.register(pid, profile.path().to_path_buf()));
         // Single malformed messages are not fatal; the loop ends with the connection.
         let handler = tokio::spawn(async move { while handler.next().await.is_some() {} });
         Ok(Session {
             browser,
             handler,
             _profile: profile,
+            _recorded: recorded,
         })
     }
 
@@ -289,12 +321,13 @@ impl Session {
     async fn launch_unless_cancelled(
         path: &Path,
         request_timeout: Duration,
+        processes: &BrowserProcesses,
         cancel: &CancellationToken,
     ) -> Result<Option<Session>, String> {
         tokio::select! {
             biased;
             _ = cancel.cancelled() => Ok(None),
-            session = Session::launch(path, request_timeout) => session.map(Some),
+            session = Session::launch(path, request_timeout, processes) => session.map(Some),
         }
     }
 

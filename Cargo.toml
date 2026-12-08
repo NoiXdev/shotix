@@ -27,6 +27,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 axum = "0.8"
 semver = "1"
 chromiumoxide = "0.9"
+libc = "0.2"
 base64 = "0.22"
 # PNG decoding for capture tests only.
 image = { version = "0.25", default-features = false, features = ["png"] }

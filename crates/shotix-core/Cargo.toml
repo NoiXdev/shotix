@@ -28,6 +28,10 @@ base64.workspace = true
 # Throwaway browser profile per run.
 tempfile.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+# Kills a run's browser when the process ends before the run (BrowserProcesses).
+libc.workspace = true
+
 [dev-dependencies]
 axum.workspace = true
 image.workspace = true
