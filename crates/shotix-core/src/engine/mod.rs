@@ -277,9 +277,10 @@ fn hide_rules(selectors: &[String]) -> Vec<String> {
 struct Session {
     browser: Browser,
     handler: JoinHandle<()>,
-    _profile: tempfile::TempDir,
-    /// Dropped last: the browser is killed and its profile removed by then.
+    /// Dropped after the browser (killed on drop) and before the slow
+    /// removal of the profile, so a reused process id is never killed for it.
     _recorded: Option<Registration>,
+    _profile: tempfile::TempDir,
 }
 
 impl Session {
@@ -311,8 +312,8 @@ impl Session {
         Ok(Session {
             browser,
             handler,
-            _profile: profile,
             _recorded: recorded,
+            _profile: profile,
         })
     }
 
