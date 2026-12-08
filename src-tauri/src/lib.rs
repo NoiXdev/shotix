@@ -14,8 +14,8 @@ use state::{AppPaths, AppState};
 
 /// How long the app waits on close for a cancelled run to shut its browser down.
 const EXIT_GRACE: Duration = Duration::from_secs(5);
-/// How long the app waits for runs to end when the system ends it (⌘Q or
-/// Quit in the Dock on macOS, logout), where it cannot delay the end.
+/// How long the app waits for runs to end when the system ends it (Quit in
+/// the Dock on macOS, logout), where it cannot delay the end.
 const TERMINATE_GRACE: Duration = Duration::from_millis(2500);
 /// How long a close request waits for the front end to let the window close
 /// (it saves pending edits first, for at most 3 s) before the app quits anyway.
@@ -31,23 +31,28 @@ fn focus_main<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Cancels any run and download, waits for them to clean up and for a save
-/// in progress to finish, then exits.
+/// in progress to finish, then exits. Does nothing once exiting.
 fn quit<R: Runtime>(app: &AppHandle<R>) {
-    quit_then(app, |app| app.exit(0));
+    if begin_quit(&app.state::<AppState>()) {
+        tauri::async_runtime::spawn(exit_when_idle(app.clone(), |app| app.exit(0)));
+    }
 }
 
-/// `quit`, with `exit` as the last step. Does nothing once exiting.
-fn quit_then<R: Runtime>(app: &AppHandle<R>, exit: impl FnOnce(&AppHandle<R>) + Send + 'static) {
-    let state = app.state::<AppState>();
+/// Marks the app as exiting and cancels runs and downloads; false when it
+/// was already exiting.
+fn begin_quit(state: &AppState) -> bool {
     if !state.begin_exit() {
-        return;
+        return false;
     }
     state.shutdown();
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        app.state::<AppState>().wait_idle(EXIT_GRACE).await;
-        exit(&app);
-    });
+    true
+}
+
+/// Calls `exit` once no run, download or save is in progress, or after
+/// `EXIT_GRACE`.
+async fn exit_when_idle<R: Runtime>(app: AppHandle<R>, exit: impl FnOnce(&AppHandle<R>)) {
+    app.state::<AppState>().wait_idle(EXIT_GRACE).await;
+    exit(&app);
 }
 
 /// Quit from the menu: closes the main window, so the front end saves first
@@ -59,14 +64,13 @@ fn close_main<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// The process is ending, with or without `quit()` before (on macOS,
-/// `terminate:` from the Dock or a logout goes straight to `RunEvent::Exit`).
+/// The process is ending, with or without `quit()` before (on macOS, Quit
+/// in the Dock or a logout goes straight to `RunEvent::Exit`).
 /// Unless already exiting, cancels runs and downloads and waits for them at
 /// most `limit`; then kills any browser still running, since its session will
 /// never be dropped.
 fn on_exit(state: &AppState, limit: Duration) {
-    if state.begin_exit() {
-        state.shutdown();
+    if begin_quit(state) {
         tauri::async_runtime::block_on(state.wait_idle(limit));
     }
     state.browsers.kill_all();
@@ -77,16 +81,21 @@ fn on_exit(state: &AppState, limit: Duration) {
 /// close; the last window gone, `ExitRequested` quits. Quitting here at once
 /// could count the tasks before that save arrives. Should the front end not
 /// answer within `fallback`, the app quits anyway.
-fn on_close_requested<R: Runtime>(
-    app: &AppHandle<R>,
-    fallback: Duration,
-    exit: impl FnOnce(&AppHandle<R>) + Send + 'static,
-) {
+fn on_close_requested<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(fallback).await;
-        quit_then(&app, exit);
-    });
+    tauri::async_runtime::spawn(close_fallback(app, CLOSE_FALLBACK, |app| app.exit(0)));
+}
+
+/// The fallback of `on_close_requested`.
+async fn close_fallback<R: Runtime>(
+    app: AppHandle<R>,
+    fallback: Duration,
+    exit: impl FnOnce(&AppHandle<R>),
+) {
+    tokio::time::sleep(fallback).await;
+    if begin_quit(&app.state::<AppState>()) {
+        exit_when_idle(app, exit).await;
+    }
 }
 
 pub fn run() {
@@ -133,7 +142,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, WindowEvent::CloseRequested { .. }) {
-                on_close_requested(window.app_handle(), CLOSE_FALLBACK, |app| app.exit(0));
+                on_close_requested(window.app_handle());
             }
         })
         .build(tauri::generate_context!())
@@ -184,58 +193,69 @@ mod tests {
         )
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn quit_waits_for_a_save_in_progress() {
         let app = app();
         let handle = app.handle().clone();
         let state = handle.state::<AppState>();
         let save = state.begin_task(false);
+        assert!(begin_quit(&state));
         let (exit, mut exited) = exit_signal();
-        quit_then(&handle, exit);
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        let exiting = tokio::spawn(exit_when_idle(handle.clone(), exit));
+        tokio::time::sleep(EXIT_GRACE / 2).await;
         assert!(
             exited.try_recv().is_err(),
             "exited before the save finished"
         );
         drop(save);
-        tokio::time::timeout(Duration::from_secs(5), exited)
-            .await
-            .expect("no exit after the save")
-            .unwrap();
+        exiting.await.unwrap();
+        assert!(exited.try_recv().is_ok());
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
+    async fn quit_gives_up_waiting_after_the_grace() {
+        let app = app();
+        let handle = app.handle().clone();
+        let state = handle.state::<AppState>();
+        let _stuck = state.begin_task(false);
+        let (exit, mut exited) = exit_signal();
+        let exiting = tokio::spawn(exit_when_idle(handle.clone(), exit));
+        tokio::time::sleep(EXIT_GRACE - Duration::from_millis(1)).await;
+        assert!(exited.try_recv().is_err());
+        exiting.await.unwrap();
+        assert!(exited.try_recv().is_ok());
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn close_request_leaves_the_front_end_time_to_save() {
         let app = app();
         let handle = app.handle().clone();
-        let (exit, mut exited) = exit_signal();
-        on_close_requested(&handle, Duration::from_millis(100), exit);
-        // The front end's save arrives after the close request: it is waited for.
-        tokio::time::sleep(Duration::from_millis(20)).await;
         let state = handle.state::<AppState>();
-        assert!(!state.is_exiting());
+        let (exit, mut exited) = exit_signal();
+        let fallback = tokio::spawn(close_fallback(handle.clone(), CLOSE_FALLBACK, exit));
+        // The front end's save arrives after the close request: it is waited for.
+        tokio::time::sleep(CLOSE_FALLBACK / 2).await;
+        assert!(!state.is_exiting(), "quit before the front end answered");
         let save = state.begin_task(false);
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        tokio::time::sleep(CLOSE_FALLBACK).await;
         assert!(state.is_exiting(), "no fallback quit");
         assert!(
             exited.try_recv().is_err(),
             "exited before the save finished"
         );
         drop(save);
-        tokio::time::timeout(Duration::from_secs(5), exited)
-            .await
-            .expect("no exit after the save")
-            .unwrap();
+        fallback.await.unwrap();
+        assert!(exited.try_recv().is_ok());
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn fallback_quit_is_a_no_op_once_exiting() {
         let app = app();
         let handle = app.handle().clone();
         assert!(handle.state::<AppState>().begin_exit());
         let (exit, exited) = exit_signal();
-        on_close_requested(&handle, Duration::from_millis(10), exit);
-        let waited = tokio::time::timeout(Duration::from_millis(200), exited).await;
-        assert!(!matches!(waited, Ok(Ok(()))), "quit ran twice");
+        close_fallback(handle.clone(), CLOSE_FALLBACK, exit).await;
+        // `exit` was dropped without being called.
+        assert!(exited.await.is_err(), "quit ran twice");
     }
 }

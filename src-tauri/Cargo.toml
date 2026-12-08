@@ -37,6 +37,8 @@ dirs.workspace = true
 
 [dev-dependencies]
 tauri = { workspace = true, features = ["test"] }
+# Paused time for the close and quit timing tests.
+tokio = { workspace = true, features = ["test-util"] }
 axum.workspace = true
 futures-util.workspace = true
 sysinfo.workspace = true
