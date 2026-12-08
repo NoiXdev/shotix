@@ -80,6 +80,24 @@ impl Settings {
         }
     }
 
+    /// Checks what a run needs: a finite pixel ratio above 0, valid sizes and
+    /// at least one theme. The error is a message for the user.
+    pub fn validate(&self) -> Result<(), String> {
+        if !(self.dpr.is_finite() && self.dpr > 0.0) {
+            return Err(format!(
+                "invalid device pixel ratio {} (expected a number greater than 0)",
+                self.dpr
+            ));
+        }
+        for size in &self.sizes {
+            parse_size(size).map_err(|e| e.to_string())?;
+        }
+        if self.themes.is_empty() {
+            return Err("no colour theme selected (expected light, dark or both)".into());
+        }
+        Ok(())
+    }
+
     pub fn viewports(&self) -> Result<Vec<Viewport>, SettingsError> {
         self.sizes.iter().map(|s| parse_size(s)).collect()
     }
@@ -182,6 +200,47 @@ mod tests {
             serde_json::from_value::<Settings>(serde_json::json!({})).unwrap(),
             Settings::default()
         );
+    }
+
+    #[test]
+    fn validate_accepts_the_defaults() {
+        assert_eq!(Settings::default().validate(), Ok(()));
+        assert_eq!(Settings::gui_default(Path::new("/p")).validate(), Ok(()));
+    }
+
+    #[test]
+    fn validate_rejects_bad_dpr() {
+        for dpr in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            let s = Settings {
+                dpr,
+                ..Settings::default()
+            };
+            let e = s.validate().unwrap_err();
+            assert!(e.contains("pixel ratio"), "{dpr}: {e}");
+        }
+    }
+
+    #[test]
+    fn validate_rejects_bad_sizes() {
+        for size in ["0x900", "900x0", "wide", ""] {
+            let s = Settings {
+                sizes: vec!["1520x949".into(), size.into()],
+                ..Settings::default()
+            };
+            assert_eq!(
+                s.validate(),
+                Err(SettingsError::InvalidSize(size.into()).to_string())
+            );
+        }
+    }
+
+    #[test]
+    fn validate_needs_a_theme() {
+        let s = Settings {
+            themes: vec![],
+            ..Settings::default()
+        };
+        assert!(s.validate().unwrap_err().contains("theme"));
     }
 
     #[test]

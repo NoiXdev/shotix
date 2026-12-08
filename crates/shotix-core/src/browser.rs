@@ -169,16 +169,40 @@ fn extract(zip_path: &Path, staging: &Path, executable: &Path) -> Result<(), Bro
     Ok(())
 }
 
-/// Removes everything in `root` except the installed `version` directory.
+/// A download or staging folder of the current version younger than this may
+/// belong to an installer that is still running in another process (GUI and
+/// CLI on their first run at once), so it is left alone.
+const IN_PROGRESS_FOR: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+/// True for the temporary files and folders of an install of `version`.
+fn is_temporary_of(name: &str, version: &str) -> bool {
+    [".download-", ".staging-", ".replaced-"]
+        .iter()
+        .any(|kind| name.starts_with(&format!("{kind}{version}-")))
+}
+
+/// True unless `path` was modified within `IN_PROGRESS_FOR`. A file without a
+/// readable modification time counts as in progress.
+fn is_stale(path: &Path) -> bool {
+    std::fs::symlink_metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_some_and(|age| age > IN_PROGRESS_FOR)
+}
+
+/// Removes everything in `root` except the installed `version` directory and
+/// the temporary files of other installers of `version` that may still run.
 fn remove_leftovers(root: &Path, version: &str) {
     let Ok(entries) = std::fs::read_dir(root) else {
         return;
     };
     for entry in entries.flatten() {
-        if entry.file_name().to_string_lossy() == version {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let path = entry.path();
+        if name == version || (is_temporary_of(&name, version) && !is_stale(&path)) {
             continue;
         }
-        let path = entry.path();
         // Best effort: a leftover that cannot be removed must not fail the install.
         if path.is_dir() {
             let _ = std::fs::remove_dir_all(&path);
@@ -188,10 +212,44 @@ fn remove_leftovers(root: &Path, version: &str) {
     }
 }
 
+/// Moves the complete `staging` folder to `version_dir`. Another installer
+/// that got there first is fine: its install is just as valid.
+async fn install(
+    staging: &Path,
+    version_dir: &Path,
+    exe: &Path,
+    aside: &Path,
+) -> Result<(), BrowserError> {
+    if tokio::fs::rename(staging, version_dir).await.is_ok() {
+        return Ok(());
+    }
+    if !exe.is_file() && version_dir.exists() {
+        // An incomplete folder (not from an atomic install) is in the way.
+        // Another installer may have moved it already, so errors are ignored.
+        let _ = tokio::fs::rename(version_dir, aside).await;
+        let _ = tokio::fs::remove_dir_all(aside).await;
+        if tokio::fs::rename(staging, version_dir).await.is_ok() {
+            return Ok(());
+        }
+    }
+    let _ = tokio::fs::remove_dir_all(staging).await;
+    if exe.is_file() {
+        Ok(())
+    } else {
+        Err(BrowserError::Io(std::io::Error::other(format!(
+            "cannot install the browser into {}",
+            version_dir.display()
+        ))))
+    }
+}
+
 /// Returns the built-in browser, downloading and installing it when missing.
 ///
 /// The install is atomic: the archive is extracted to a staging dir that is
-/// renamed to `root/{version}` only after it is complete and valid.
+/// renamed to `root/{version}` only after it is complete and valid. Download
+/// and staging names are unique per call, so several installers (in this or
+/// other processes) can run at once; the first to finish installs, the others
+/// use its install.
 pub async fn ensure_builtin(
     root: &Path,
     base: &str,
@@ -206,10 +264,10 @@ pub async fn ensure_builtin(
     }
 
     tokio::fs::create_dir_all(root).await?;
-    let zip_path = root.join(format!(".download-{CHROME_VERSION}.zip"));
-    let staging = root.join(format!(".staging-{CHROME_VERSION}"));
-    let _ = tokio::fs::remove_dir_all(&staging).await;
-    let _ = tokio::fs::remove_dir_all(&version_dir).await;
+    let unique = uuid::Uuid::new_v4().simple().to_string();
+    let zip_path = root.join(format!(".download-{CHROME_VERSION}-{unique}.zip"));
+    let staging = root.join(format!(".staging-{CHROME_VERSION}-{unique}"));
+    let aside = root.join(format!(".replaced-{CHROME_VERSION}-{unique}"));
 
     let result = async {
         download(
@@ -224,14 +282,13 @@ pub async fn ensure_builtin(
         tokio::task::spawn_blocking(move || extract(&z, &s, &e))
             .await
             .map_err(|e| std::io::Error::other(e.to_string()))??;
-        tokio::fs::rename(&staging, &version_dir).await?;
-        Ok::<_, BrowserError>(())
+        install(&staging, &version_dir, &exe, &aside).await
     }
     .await;
 
+    let _ = tokio::fs::remove_file(&zip_path).await;
     if let Err(e) = result {
         let _ = tokio::fs::remove_dir_all(&staging).await;
-        let _ = tokio::fs::remove_file(&zip_path).await;
         return Err(e);
     }
     let root = root.to_path_buf();
@@ -263,7 +320,8 @@ pub fn resolve(
     }
 }
 
-/// Runs `<path> --version` (10 s timeout) and returns the trimmed stdout.
+/// Runs `<path> --version` (10 s timeout) and returns the trimmed stdout, which
+/// must not be empty.
 pub async fn probe_version(path: &Path) -> Result<String, BrowserError> {
     let child = tokio::process::Command::new(path)
         .arg("--version")
@@ -278,7 +336,12 @@ pub async fn probe_version(path: &Path) -> Result<String, BrowserError> {
     if !out.status.success() {
         return Err(BrowserError::Probe(format!("exited with {}", out.status)));
     }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    let version = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if version.is_empty() {
+        // `chrome.exe --version` on Windows prints nothing at all.
+        return Err(BrowserError::Probe("printed no version".into()));
+    }
+    Ok(version)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -541,12 +604,10 @@ mod tests {
         server.set(Mode::Truncated);
         let err = ensure_builtin(root.path(), &base, |_| {}, &token()).await;
         assert!(err.is_err());
-        assert!(!root.path().join(CHROME_VERSION).exists());
         assert!(
-            !root
-                .path()
-                .join(format!(".staging-{CHROME_VERSION}"))
-                .exists()
+            names_in(root.path()).is_empty(),
+            "{:?}",
+            names_in(root.path())
         );
 
         server.set(Mode::Good);
@@ -563,19 +624,99 @@ mod tests {
         server.set(Mode::Corrupt);
         let err = ensure_builtin(root.path(), &base, |_| {}, &token()).await;
         assert!(matches!(err, Err(BrowserError::Archive(_))), "{err:?}");
-        assert!(!root.path().join(CHROME_VERSION).exists());
         assert!(
-            !root
-                .path()
-                .join(format!(".staging-{CHROME_VERSION}"))
-                .exists()
+            names_in(root.path()).is_empty(),
+            "{:?}",
+            names_in(root.path())
         );
-        assert!(
-            !root
-                .path()
-                .join(format!(".download-{CHROME_VERSION}.zip"))
-                .exists()
+    }
+
+    fn names_in(root: &Path) -> Vec<String> {
+        let mut names: Vec<_> = std::fs::read_dir(root)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[tokio::test]
+    async fn concurrent_installers_do_not_corrupt_each_other() {
+        // GUI and CLI on their first run at the same time: both downloads
+        // overlap, and both must end with the same valid install.
+        let (base, server) = start().await;
+        server.set(Mode::Trickle);
+        let root = tempfile::tempdir().unwrap();
+        let cancel = token();
+        let (a, b) = tokio::join!(
+            ensure_builtin(root.path(), &base, |_| {}, &cancel),
+            ensure_builtin(root.path(), &base, |_| {}, &cancel),
         );
+        let (a, b) = (a.unwrap(), b.unwrap());
+        assert_eq!(a, b);
+        assert_eq!(server.hits(), 2, "both installers must have downloaded");
+        let script = std::fs::read_to_string(&a).unwrap();
+        assert!(script.contains("158.0.8127.107"), "{script}");
+        assert_eq!(names_in(root.path()), [CHROME_VERSION]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn concurrent_installers_on_separate_threads() {
+        // Separate runtimes, as in two processes.
+        let (base, server) = start().await;
+        server.set(Mode::Trickle);
+        let root = tempfile::tempdir().unwrap();
+        let installs: Vec<_> = (0..3)
+            .map(|_| {
+                let (root, base) = (root.path().to_path_buf(), base.clone());
+                std::thread::spawn(move || {
+                    tokio::runtime::Runtime::new()
+                        .unwrap()
+                        .block_on(
+                            async move { ensure_builtin(&root, &base, |_| {}, &token()).await },
+                        )
+                })
+            })
+            .collect();
+        let exes: Vec<PathBuf> = installs
+            .into_iter()
+            .map(|t| t.join().unwrap().unwrap())
+            .collect();
+        assert!(exes.iter().all(|e| *e == exes[0]));
+        assert!(exes[0].is_file());
+        assert_eq!(names_in(root.path()), [CHROME_VERSION]);
+    }
+
+    #[tokio::test]
+    async fn an_install_in_progress_survives_another_installer() {
+        // The leftovers clean-up must not delete a concurrent installer's
+        // download or staging folder of the same version.
+        let (base, _server) = start().await;
+        let root = tempfile::tempdir().unwrap();
+        let busy_zip = root
+            .path()
+            .join(format!(".download-{CHROME_VERSION}-other.zip"));
+        let busy_staging = root.path().join(format!(".staging-{CHROME_VERSION}-other"));
+        std::fs::write(&busy_zip, b"partial").unwrap();
+        std::fs::create_dir_all(&busy_staging).unwrap();
+        ensure_builtin(root.path(), &base, |_| {}, &token())
+            .await
+            .unwrap();
+        assert!(busy_zip.exists());
+        assert!(busy_staging.exists());
+    }
+
+    #[tokio::test]
+    async fn incomplete_version_dir_is_replaced() {
+        let (base, _server) = start().await;
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join(CHROME_VERSION).join("junk")).unwrap();
+        let exe = ensure_builtin(root.path(), &base, |_| {}, &token())
+            .await
+            .unwrap();
+        assert!(exe.is_file());
+        assert!(!root.path().join(CHROME_VERSION).join("junk").exists());
+        assert_eq!(names_in(root.path()), [CHROME_VERSION]);
     }
 
     #[tokio::test]
@@ -585,14 +726,23 @@ mod tests {
         std::fs::create_dir_all(root.path().join("100.0.0.1/some")).unwrap();
         std::fs::create_dir_all(root.path().join(".staging-99.0.0.0")).unwrap();
         std::fs::write(root.path().join(".download-99.0.0.0.zip"), b"x").unwrap();
+        // Of the current version: the old fixed name, and a crashed install.
+        std::fs::create_dir_all(root.path().join(format!(".staging-{CHROME_VERSION}"))).unwrap();
+        let stale = root
+            .path()
+            .join(format!(".download-{CHROME_VERSION}-crashed.zip"));
+        std::fs::write(&stale, b"x").unwrap();
+        let two_hours_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+        std::fs::File::options()
+            .write(true)
+            .open(&stale)
+            .unwrap()
+            .set_modified(two_hours_ago)
+            .unwrap();
         ensure_builtin(root.path(), &base, |_| {}, &token())
             .await
             .unwrap();
-        let names: Vec<_> = std::fs::read_dir(root.path())
-            .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(names, vec![CHROME_VERSION.to_string()]);
+        assert_eq!(names_in(root.path()), [CHROME_VERSION]);
     }
 
     #[tokio::test]
@@ -792,6 +942,18 @@ mod tests {
     async fn probe_fails_on_nonzero_exit() {
         let dir = tempfile::tempdir().unwrap();
         let exe = fake_exe(dir.path(), "#!/bin/sh\nexit 3\n");
+        assert!(matches!(
+            probe_version(&exe).await,
+            Err(BrowserError::Probe(_))
+        ));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn probe_fails_on_empty_output() {
+        // Like `chrome.exe --version` on Windows, which prints nothing.
+        let dir = tempfile::tempdir().unwrap();
+        let exe = fake_exe(dir.path(), "#!/bin/sh\necho \"   \"\nexit 0\n");
         assert!(matches!(
             probe_version(&exe).await,
             Err(BrowserError::Probe(_))

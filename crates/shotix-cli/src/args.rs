@@ -6,7 +6,7 @@ use clap::{Parser, ValueEnum};
 use shotix_core::engine::Job;
 use shotix_core::exchange::{ExchangeBody, ExchangeError, read_exchange};
 use shotix_core::library::Library;
-use shotix_core::settings::{Settings, SettingsError, Theme, parse_cookie, parse_size};
+use shotix_core::settings::{Settings, SettingsError, Theme, parse_cookie};
 use shotix_core::urls::{UrlError, collect_urls};
 
 #[derive(Debug, thiserror::Error)]
@@ -245,9 +245,7 @@ impl Args {
             settings.timeout = timeout;
         }
 
-        for size in &settings.sizes {
-            parse_size(size)?;
-        }
+        settings.validate().map_err(CliError::Usage)?;
         let urls = collect_urls(&inputs)?;
         Ok(Job { urls, settings })
     }
@@ -360,6 +358,22 @@ mod tests {
         );
         let e = parse(&["--collection", &preset]).into_job(|| Ok(&lib));
         assert!(matches!(e, Err(CliError::Usage(_))));
+    }
+
+    #[test]
+    fn invalid_settings_are_usage_errors() {
+        let e = parse(&["https://a.test/", "--dpr", "0"]).into_job(no_library);
+        assert!(matches!(e, Err(CliError::Usage(m)) if m.contains("pixel ratio")));
+        let e = parse(&["https://a.test/", "--dpr", "NaN"]).into_job(no_library);
+        assert!(matches!(e, Err(CliError::Usage(m)) if m.contains("pixel ratio")));
+        let dir = tempfile::tempdir().unwrap();
+        let preset = write(
+            dir.path(),
+            "p.json",
+            r#"{"schema":1,"kind":"preset","name":"p","settings":{"themes":[]}}"#,
+        );
+        let e = parse(&["https://a.test/", "--preset", &preset]).into_job(no_library);
+        assert!(matches!(e, Err(CliError::Usage(m)) if m.contains("theme")));
     }
 
     #[test]

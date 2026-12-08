@@ -84,6 +84,21 @@ fn sizes_and_widths_conflict_exit_2() {
 }
 
 #[test]
+fn invalid_dpr_exit_2_with_message() {
+    let home = tempfile::tempdir().unwrap();
+    let out = shotix(home.path())
+        .args(["https://a.test/", "--dpr", "0"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.starts_with("error: invalid device pixel ratio 0"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn unknown_collection_name_exit_1() {
     let home = tempfile::tempdir().unwrap();
     let out = shotix(home.path())

@@ -95,7 +95,8 @@ pub enum LoadOutcome {
     TooNew {
         found: u32,
     },
-    /// The file is unreadable and could not be moved aside; the caller must not save.
+    /// The file cannot be read, or it is invalid and could not be moved aside;
+    /// the caller must not save.
     RecoveryFailed {
         error: String,
     },
@@ -134,15 +135,23 @@ impl Library {
         }
     }
 
-    /// Loads the library for the app: an unreadable file is moved aside and the
-    /// defaults are returned instead.
+    /// Loads the library for the app: an invalid file is moved aside and the
+    /// defaults are returned instead. A file that cannot be read at all (for
+    /// example for lack of permission) is left where it is: its content may be
+    /// fine, so the outcome is `RecoveryFailed` and the caller must not save.
     pub fn load(path: &Path, pictures_dir: &Path) -> (Library, LoadOutcome) {
         let default = || Library::default_for(pictures_dir);
         match Self::load_read_only(path, pictures_dir) {
             Ok(Some(lib)) => (lib, LoadOutcome::Loaded),
             Ok(None) => (default(), LoadOutcome::Fresh),
             Err(ReadError::TooNew { found }) => (default(), LoadOutcome::TooNew { found }),
-            Err(_) => (default(), Self::recover(path)),
+            Err(ReadError::Io(e)) => (
+                default(),
+                LoadOutcome::RecoveryFailed {
+                    error: e.to_string(),
+                },
+            ),
+            Err(ReadError::Invalid(_)) => (default(), Self::recover(path)),
         }
     }
 
@@ -348,6 +357,29 @@ mod tests {
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(matches!(outcome, LoadOutcome::RecoveryFailed { .. }));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{oops");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_file_reports_recovery_failed_and_stays_in_place() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.json");
+        std::fs::write(&path, r#"{"schema":1}"#).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read(&path).is_ok() {
+            // Running as root: permissions do not apply.
+            return;
+        }
+        let (lib, outcome) = Library::load(&path, pics());
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(
+            matches!(outcome, LoadOutcome::RecoveryFailed { .. }),
+            "{outcome:?}"
+        );
+        assert_eq!(lib, Library::default_for(pics()));
+        assert_eq!(files_in(dir.path()), ["library.json"]);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), r#"{"schema":1}"#);
     }
 
     #[test]
