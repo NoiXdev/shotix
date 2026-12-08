@@ -81,11 +81,12 @@ npm run notices:check
 
 Shotix is MIT licensed, so dependencies must carry a permissive licence: MIT,
 Apache-2.0 (also with the LLVM exception), BSD-2-Clause, BSD-3-Clause, ISC, Zlib,
-Unicode-3.0, Unicode-DFS-2016, 0BSD, CC0-1.0, BSL-1.0, MPL-2.0 or
-CDLA-Permissive-2.0. GPL, LGPL, AGPL, SSPL and unlicensed packages are rejected.
-The Rust list lives in `deny.toml`, the npm list in `scripts/npm-licenses.mjs`; an
-exception needs a `[[licenses.exceptions]]` entry with a `# why:` comment. The npm
-gate covers production dependencies only; dev-only tooling is outside it.
+Unicode-3.0, Unicode-DFS-2016, 0BSD, CC0-1.0, BSL-1.0 or MPL-2.0. GPL, LGPL, AGPL,
+SSPL and unlicensed packages are rejected. The Rust list lives in `deny.toml`, the
+npm list in `scripts/npm-licenses.mjs`. An exception for one crate needs a
+`[[licenses.exceptions]]` entry with a `# why:` comment; the only one today allows
+CDLA-Permissive-2.0 for `webpki-root-certs` (CA certificate data). The npm gate
+covers production dependencies only; dev-only tooling is outside it.
 
 `THIRD-PARTY-NOTICES.md` is generated from the Rust dependency graph of the shipped
 binaries and the production npm packages. After changing dependencies, run

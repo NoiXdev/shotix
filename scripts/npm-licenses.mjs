@@ -28,8 +28,6 @@ export const ALLOWED = new Set([
   'CC0-1.0',
   'BSL-1.0',
   'MPL-2.0',
-  // why: permissive data licence used for CA certificate data.
-  'CDLA-Permissive-2.0',
 ])
 
 // `X WITH exception` pairs, matching deny.toml. An exception changes the terms of

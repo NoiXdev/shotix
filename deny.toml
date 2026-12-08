@@ -19,12 +19,17 @@ allow = [
   "CC0-1.0",
   "BSL-1.0",
   "MPL-2.0",
-  # why: webpki-root-certs ships the Mozilla CA bundle under this permissive data licence.
-  "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.9
 
 # Exceptions go here, one [[licenses.exceptions]] per crate, each with a `# why:` comment.
+
+[[licenses.exceptions]]
+# why: webpki-root-certs ships the Mozilla CA bundle, which is data under
+# CDLA-Permissive-2.0, a permissive data licence. It may not reach any other
+# crate unreviewed.
+crate = "webpki-root-certs"
+allow = ["CDLA-Permissive-2.0"]
 
 [advisories]
 # Defaults: vulnerabilities deny, unmaintained warn.
