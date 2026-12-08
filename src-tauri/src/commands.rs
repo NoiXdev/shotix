@@ -533,7 +533,11 @@ mod tests {
     #[tokio::test]
     async fn run_shoot_rejects_second_run() {
         let root = tempfile::tempdir().unwrap();
-        let app = app_with(root.path(), None);
+        // A stand-in browser: should the busy check ever fail, the run fails
+        // fast on it instead of downloading the real one.
+        let chrome = root.path().join("not-a-browser");
+        std::fs::write(&chrome, b"").unwrap();
+        let app = app_with(root.path(), Some(chrome));
         let state = app.state::<AppState>();
         let first = state.begin_run().unwrap();
         let second = run_shoot(
@@ -760,8 +764,8 @@ mod tests {
             },
         };
         assert_eq!(
-            exchange_file_name(&file("Example sites")),
-            "Example sites.shotix.json"
+            exchange_file_name(&file("Team sites")),
+            "Team sites.shotix.json"
         );
         assert_eq!(exchange_file_name(&file("a/b:c")), "a-b-c.shotix.json");
         assert_eq!(exchange_file_name(&file("  ")), "shotix.shotix.json");
@@ -1015,8 +1019,10 @@ mod tests {
             );
         assert!(
             path.is_file(),
-            "test browser missing at {}: run `cargo test -p shotix-core --test capture` once, \
-             or set SHOTIX_TEST_CHROME",
+            "test browser missing at {}. Download it once with \
+             `cargo test -p shotix-core --test capture -- --test-threads=1` \
+             (the capture tests fetch chrome-headless-shell {CHROME_VERSION} into target/test-browser), \
+             or set SHOTIX_TEST_CHROME to a chrome-headless-shell binary",
             path.display()
         );
         path
