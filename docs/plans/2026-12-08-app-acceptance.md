@@ -17,7 +17,7 @@ test-first:
 - `fee543a fix(app): show the new name of a renamed collection or preset`.
   After a rename, the select still showed the old name.
 
-Four checks are left to do by hand (about a minute each, see
+Five checks are left to do by hand (about a minute each, see
 [Manual checks](#manual-checks)). The session's screen locked part way
 through. After that no automation could reach the window, and window
 screenshots never worked.
@@ -26,7 +26,7 @@ screenshots never worked.
 |---|---|
 | PASS (automated) | 13 |
 | FAIL (automated) | 0 open; 2 found and fixed |
-| Manual | 4 (each one is also covered by tests) |
+| Manual | 5 (M1–M4 are also covered by tests) |
 
 ## Setup
 
@@ -35,16 +35,19 @@ screenshots never worked.
 | Host | macOS 27.2.1 (26B131), arm64. Built-in Retina display plus a 4K display |
 | Build | `npm run tauri build -- --debug --bundles app` |
 | Bundle | `target/debug/bundle/macos/Shotix.app` (91.9 MiB) |
-| `SHOTIX_HOME` | `/private/tmp/claude-501/s/542388317719/scratchpad/task7/home1` (fresh, `config/library.json` written by hand: URL `https://example.com/`, sizes `1520x949` and `390x774`, both themes, output folder in the scratchpad) |
+| `SHOTIX_HOME` | `$H = /private/tmp/claude-501/s/542388317719/scratchpad/task7/home1`, not durable (scratchpad) (fresh, `config/library.json` written by hand: URL `https://example.com/`, sizes `1520x949` and `390x774`, both themes, output folder in the scratchpad) |
 | Launch | `open --env SHOTIX_HOME=$H --stdout … --stderr … Shotix.app` |
 
 Scratchpad root below: `$S = /private/tmp/claude-501/s/542388317719/scratchpad/task7`.
+**Every `$S/…`, `$H/…` and scratchpad path in this record is not durable
+(scratchpad):** it is evidence of this session only, may be gone after a
+reboot or cleanup, and no PNG from it is committed.
 
 ### How the window was driven
 
 No headless driver exists for WKWebView, so the walk drove the real window
 through the macOS accessibility API instead. The test-only tools live in
-`$S/tools/` and are not committed:
+`$S/tools/` (not durable, scratchpad) and are not committed:
 
 - `ax.swift`: dumps the AX tree, presses buttons, focuses fields and reads
   values.
@@ -107,13 +110,13 @@ The same holds for the rebuild with both fixes.
 | # | Check | Outcome | Evidence |
 |---|---|---|---|
 | 1 | First-run download box | PASS (automated). The box itself is covered by tests | The first launch with an empty `$H/data` downloaded Chrome for Testing to `$H/data/browser/158.0.8127.107/chrome-headless-shell-mac-arm64/` (206 MB, complete in about 2 s, nothing outside `$SHOTIX_HOME`). It was too fast to catch the box in the AX tree. The box and its progress: `BrowserSetupBox.test.ts` › *shows the download in MB with a progress bar*, *a failure shows the reason and offers a retry*; `run.test.ts` › *sets up the browser, showing the download*; `App.test.ts` › *run disabled while setup*, *setup_error_offers_retry* |
-| 2 | Capture `https://example.com/`, 2 sizes × both themes | PASS (automated) | ⌘↵ posted to the app. Up to 4 `chrome-headless-shell` processes ran during the run, none afterwards. The AX tree showed `4 of 4 images done` and four ✓ rows (Home page · 1520/390 · Light/Dark). `$S/out1/` holds `example.com_home_{1520,390}_{light,dark}.png`: the 1520 ones are 1520×949, the 390 ones 390×881 (full page). `example.com_home_390_dark.png` is dark. No new `shotix-profile-*` in `$TMPDIR` |
+| 2 | Capture `https://example.com/`, 2 sizes × both themes | PASS (automated) | ⌘↵ posted to the app. Up to 4 `chrome-headless-shell` processes ran during the run, none afterwards. The AX tree showed `4 of 4 images done` and four ✓ rows (Home page · 1520/390 · Light/Dark). `$S/out1/` (not durable, scratchpad) holds `example.com_home_{1520,390}_{light,dark}.png`: the 1520 ones are 1520×949, the 390 ones 390×881 (full page). `example.com_home_390_dark.png` is dark. No new `shotix-profile-*` in `$TMPDIR` |
 | 3 | Open folder | PASS (automated) | Pressing *Open folder* opened a Finder window titled `out1` (Finder's AX windows). The test closed it again |
 | 4 | Collection save with and without settings | PASS (automated) | *Save* with "Save settings with it" ticked (the default here) gave `With settings` with its own `settings` (3 sizes). *Save as…* with the box unticked gave `settings: null, presetId: "standard"`. The rename found defect B (below) |
 | 5 | Preset save, switch and delete | PASS (automated) | 2×, then *Save…* with "Save as a new preset" ticked gave preset `Retina` (dpr 2.0), selected. Switching to `Standard` set the working dpr back to 1.0. *Delete* asked `Delete “Retina”? This cannot be undone.`; after confirming, `presets == ["Standard"]` and the select shows *own settings* |
 | 6 | Export → import with a conflict | PASS (automated) | Export through the native save sheet (default name `Linked.shotix.json`) wrote `kind: collection`, `presetName: "Standard"` and no `out`. Importing it showed `A collection called “Linked” already exists.` with *Replace* and *Keep both*. *Keep both* added `Linked (2)` with the default output folder, then asked *Discard unsaved changes?* (the working copy was modified); after *Discard* it was selected. The temporary file in `~/Documents` was moved or removed right away |
 | 7 | Language switch to each of the four | PASS (automated) | en → de → pl → fr → en. Each time the labels changed (`Sprache`/`Größen`/`Screenshots machen ⌘ + ↵`; `Język`/`Rozmiary`; `Langue`/`Tailles`), `library.language` was saved, and the app menu's Quit item was renamed (`Shotix beenden`, `Zakończ Shotix`, `Quitter Shotix`, `Quit Shotix`) |
-| 8 | Own browser with the detected Chrome | PASS (automated) | *Own browser* filled in `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome` and showed `Found: Google Chrome 158.0.8127.108`; `library.browser = {mode: custom, …}`. A run made 4 of 4 images in `$S/out2`, with 10 processes holding a `shotix-profile` command line during the run and none afterwards. No new profile directory remained |
+| 8 | Own browser with the detected Chrome | PASS (automated) | *Own browser* filled in `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome` and showed `Found: Google Chrome 158.0.8127.108`; `library.browser = {mode: custom, …}`. A run made 4 of 4 images in `$S/out2` (not durable, scratchpad), with 10 processes holding a `shotix-profile` command line during the run and none afterwards. No new profile directory remained |
 | 9 | Cancel mid-run | PASS (automated) | With Extra wait set to 5000 ms, the run was cancelled at `1 of 4`. Within 1 s there were 0 `chrome-headless-shell` processes; the status read `Cancelled · 0 of 4 images done`; no files and no new profile were left |
 | 10 | A second launch focuses the window | PASS (automated) | Finder frontmost, then `open -n …Shotix.app`: front = Shotix pid 42372, one process. Running `shotix-app` directly exited 0, with the same result. With the window minimized, `open -n` brought it back (`AXMinimized` 1 → 0) |
 | 11 | Quitting during a run leaves no `chrome-headless-shell` | ⌘Q path PASS (automated); close button and AppleScript quit Manual | See [Quit paths](#quit-paths) |
@@ -191,7 +194,8 @@ new name shows the new name*.
 **Look.** The idle, Advanced, running, done and save-dialog screens and
 their colours were compared with `docs/specs/assets/*.png` in light and
 dark in Tasks 5 and 6. Those comparisons rendered the same front end in a
-browser with mocked IPC:
+browser with mocked IPC (not durable, scratchpad; the PNGs are not
+committed):
 
 - `/private/tmp/claude-501/s/542388317719/scratchpad/task5/side-{1-idle,1b-modified,1c-save,2-more,7-pl}-{light,dark}.png`
 - `/private/tmp/claude-501/s/542388317719/scratchpad/task6/side-by-side-{running,done,setup,update}-{light,dark}.png`
@@ -199,42 +203,106 @@ browser with mocked IPC:
 Defect A affected only the real window, which is why the browser
 comparisons could not show it.
 
+**Visual parity in the real window is not verified** by this walk: it
+needs screenshots or eyes on the window. It is Manual check M5.
+
 ## Manual checks
 
-Each check takes about a minute. Use a fresh `SHOTIX_HOME` so that your own
-library stays untouched:
+Each check takes about a minute. The exception is the very first launch in
+a fresh `SHOTIX_HOME`: it first downloads the built-in browser, **about
+206 MB**, once per `SHOTIX_HOME`. Use one fresh `SHOTIX_HOME` for all
+checks, so that your own library stays untouched and the download happens
+only once. Launch through `open`, so that macOS knows this instance by its
+bundle id:
 
 ```sh
 APP=~/_dev/shotix/target/debug/bundle/macos/Shotix.app
 export SHOTIX_HOME=$(mktemp -d)
-"$APP/Contents/MacOS/shotix-app" &
+open --env SHOTIX_HOME="$SHOTIX_HOME" "$APP"
 ```
 
-For a run that is long enough, enter `https://example.com/`, keep both
-default sizes and *Both*, and set *Advanced settings › Extra wait (ms)* to
-`5000`. Before each check note `ls -d $TMPDIR/shotix-profile-*`.
+The UI starts in the system language. The labels below are the English
+ones; the language menu at the top right switches.
 
-- **M1, close button during a run.** Press ⌘↵. While the progress reads
-  `1 of 4`, click the window's red close button. Expected: the app ends
-  within about 1 s; `pgrep -fl chrome-headless-shell` prints nothing; no new
-  `shotix-profile-*` directory is in `$TMPDIR`.
-- **M2, Dock Quit / AppleScript during a run.** Relaunch and press ⌘↵.
-  During the run run `osascript -e 'tell application id "dev.noix.shotix"
-  to quit'`, or right-click the Dock icon › Quit. Expected: as M1, within
-  about 3 s (the `RunEvent::Exit` backstop waits at most 2.5 s, then kills
-  the browser).
-- **M3, edit then ⌘Q at once.** Relaunch. Click the *1920 × 1080* chip, then
-  press ⌘Q immediately, in well under half a second. Relaunch with the same
-  `SHOTIX_HOME`. Expected: *1920 × 1080* is still selected, and
-  `$SHOTIX_HOME/config/library.json` lists `"1920x1080"` under
-  `working.settings.sizes`.
-- **M4, window fits its content.** On the idle screen, and again with
-  *Advanced settings* open, look at the bottom edge. Expected: no scroll
-  bar; the *Take screenshots ⌘ + ↵* button is fully visible with 20 pt of
-  space below it. With Advanced open the window stops at its 1100 pt cap
-  and scrolls only then.
+**A run long enough to interrupt.** In a fresh `SHOTIX_HOME` the app
+defaults already give 4 images per URL: sizes *1520 × 949* and *390 × 774*
+are selected (the chip list also holds *1920 × 1080*, unselected), and the
+colour scheme is *Both*. Only these need setting:
 
-Afterwards: `rm -rf "$SHOTIX_HOME"`.
+1. Wait until the browser set-up box has gone (first launch only).
+2. Enter `https://example.com/` as the URL.
+3. Set *Advanced settings › Extra wait (ms)* to `5000`, so each image
+   takes at least 5 s.
+4. Set *Advanced settings › Output folder* to a temporary folder, for
+   example `/tmp/shotix-check` (the default is `~/Pictures/Shotix`).
+
+Before each check, note `ls -d $TMPDIR/shotix-profile-*`.
+
+- **M1, close button during a run.**
+  1. Press ⌘↵.
+  2. While the progress reads `1 of 4`, click the window's red close
+     button.
+
+  Expected:
+  - The app ends within about 1 s.
+  - `pgrep -fl chrome-headless-shell` prints nothing.
+  - No new `shotix-profile-*` directory is in `$TMPDIR`.
+- **M2, Dock Quit during a run.**
+  1. Relaunch with the `open` line above.
+  2. Press ⌘↵.
+  3. During the run, right-click Shotix in the Dock › *Quit*.
+
+  Expected: as M1, within about 3 s (the `RunEvent::Exit` backstop waits
+  at most 2.5 s, then kills the browser).
+
+  Optional alternative, same code path:
+  `osascript -e 'tell application id "dev.noix.shotix" to quit'`.
+  **Warning:** the first time, macOS asks whether your terminal may
+  control Shotix. This Automation consent prompt is remembered under
+  System Settings › Privacy & Security › Automation. Use the Dock if you
+  don't want that.
+- **M3, edit then ⌘Q at once.**
+  1. Relaunch.
+  2. Click the *1920 × 1080* chip under *Sizes*. It is one of the three
+     default chips (checked in `Library::default_for`,
+     `crates/shotix-core/src/library.rs`).
+  3. Press ⌘Q immediately, well under half a second later.
+  4. Relaunch with the same `SHOTIX_HOME`.
+
+  Expected:
+  - *1920 × 1080* is still selected.
+  - `$SHOTIX_HOME/config/library.json` lists `"1920x1080"` under
+    `working.settings.sizes`.
+- **M4, window fits its content.** Look at the bottom edge on the idle
+  screen, then again with *Advanced settings* open.
+
+  Expected:
+  - The *Take screenshots ⌘ + ↵* button is fully visible and there is no
+    scroll bar.
+  - The page's bottom padding (20 px in its CSS) should show below the
+    button.
+  - With Advanced open, the window stops at its 1100 pt cap and only then
+    scrolls.
+- **M5, visual parity with the mockup.** In the real window, set macOS to
+  light mode, then to dark mode (System Settings › Appearance; the app
+  follows it). Compare each screen with its mockup in `docs/specs/assets/`:
+
+  | Screen | How to reach it | Light | Dark |
+  |---|---|---|---|
+  | Idle | Launch, enter a URL | `1-idle-light.png` | `1-idle-dark.png` |
+  | Advanced | Open *Advanced settings* | `2-more-light.png` | `2-more-dark.png` |
+  | Running | Press ⌘↵ (with the 5000 ms wait) | `3-running-light.png` | `3-running-dark.png` |
+  | Done | Let the run finish | `4-done-light.png` | `4-done-dark.png` |
+  | Save dialog | Change a size, press *Save* in the collection bar | `1c-save-light.png` | `1c-save-dark.png` |
+
+  Expected: the same layout, spacing, colours and controls. Some text
+  differs on purpose:
+  - The mockup shows a German UI with sample collection names and URLs.
+  - The app's header says *Shotix*.
+
+  Note anything else.
+
+Afterwards: `rm -rf "$SHOTIX_HOME" /tmp/shotix-check`.
 
 ## Observations, not changed
 
