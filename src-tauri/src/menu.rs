@@ -175,3 +175,26 @@ pub async fn set_menu_labels<R: Runtime>(
     let _ = labels;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::MenuLabels;
+
+    /// The labels the front end sends (`src/locales/locales.test.ts` checks
+    /// the fixture against the catalogues) are exactly what `MenuLabels`
+    /// reads: no key missing, none unknown. Runs on every platform; building
+    /// the menu from them is macOS-only (`tests/menu.rs`).
+    #[test]
+    fn the_front_end_labels_deserialise_in_every_language() {
+        let catalogues: BTreeMap<String, MenuLabels> =
+            serde_json::from_str(include_str!("../tests/fixtures/menu-labels.json")).unwrap();
+        assert_eq!(
+            catalogues.keys().collect::<Vec<_>>(),
+            ["de", "en", "fr", "pl"]
+        );
+        assert_eq!(catalogues["de"].quit, "Shotix beenden");
+        assert_eq!(catalogues["fr"].about, "À propos de Shotix");
+    }
+}

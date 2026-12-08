@@ -194,7 +194,7 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -202,7 +202,7 @@ jobs:
           node-version: '24'
           cache: npm
       - name: Install the Rust toolchain from rust-toolchain.toml
-        run: rustup toolchain install --profile minimal
+        run: rustup toolchain install --profile minimal --component clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: npm ci
       # Builds the command line tool as the app's sidecar first
@@ -221,3 +221,19 @@ jobs:
             echo "$bin: $got"
             [ "$got" = "$expected" ] || { echo "::error::$bin reports '$got', expected '$expected'" >&2; exit 1; }
           done
+
+      # The code and tests behind #[cfg(target_os = "macos")] and
+      # #[cfg(windows)] compile and run only here: the rust job sees Linux.
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: The macOS menu in every language
+        if: runner.os == 'macOS'
+        run: cargo test -p shotix-app --test menu
+      - name: App unit tests (without the ones that start a browser)
+        # Covers the platform-specific halves, such as the output folder rules
+        # of this system. The two skipped tests start the test browser; they
+        # run in the rust job.
+        shell: bash
+        run: >-
+          cargo test -p shotix-app --lib --
+          --skip close_during_run_cancels
+          --skip forced_exit_during_run_kills_the_browser
