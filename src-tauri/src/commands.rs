@@ -1231,7 +1231,7 @@ mod tests {
             left = browser_processes();
         }
         assert!(left.is_empty(), "browser processes left behind: {left:?}");
-        let orphans = still_alive(&browsers);
+        let orphans = orphans_left(&browsers).await;
         assert!(orphans.is_empty(), "orphaned: {orphans:?}");
     }
 
@@ -1248,6 +1248,19 @@ mod tests {
             .copied()
             .filter(|pid| sys.process(*pid).is_some())
             .collect()
+    }
+
+    /// Waits up to 3 s for `pids` to be gone; the ones still alive then.
+    /// Helpers reparented by a kill end once they notice their parent is
+    /// gone, which may take a moment.
+    async fn orphans_left(pids: &[sysinfo::Pid]) -> Vec<sysinfo::Pid> {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut left = still_alive(pids);
+        while !left.is_empty() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            left = still_alive(&left);
+        }
+        left
     }
 
     /// Waits up to 3 s for this process's browser processes to be gone.
@@ -1303,7 +1316,7 @@ mod tests {
         let left = no_browsers_left().await;
         assert!(left.is_empty(), "browser processes left behind: {left:?}");
         // Helpers reparented after the kill are no descendants any more.
-        let orphans = still_alive(&browsers);
+        let orphans = orphans_left(&browsers).await;
         assert!(orphans.is_empty(), "orphaned: {orphans:?}");
     }
 }
