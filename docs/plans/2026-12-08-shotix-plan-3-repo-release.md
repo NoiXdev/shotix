@@ -154,3 +154,31 @@ All of this is verified locally, nothing is pushed.
   - `zap trash: ["~/Library/Application Support/dev.noix.shotix", "~/Library/Caches/dev.noix.shotix", "~/Library/WebKit/dev.noix.shotix", "~/Library/Saved Application State/dev.noix.shotix.savedState"]`. Note in a comment that `config_dir` and `data_dir` are both `Application Support` on macOS, so the library and the downloaded browser go together.
 - [ ] **Step 3:** Run `brew style --fix Casks/shotix.rb` (when brew is available), then `ruby -c Casks/shotix.rb`. Expected: no offences or syntax errors. `brew audit` needs the real release and is not run now.
 - [ ] **Step 4:** Leave the branch unpushed and do not commit unless approved: `feat: add shotix cask`.
+
+### Task 6: Release hardening (carries from Plans 1 and 2)
+
+Added at execution time from the carries in the Plan 1 and Plan 2 reviews. Each code item gets a failing test first.
+
+**Files:**
+- Modify: `src-tauri/src/menu.rs`, `src-tauri/Info.plist` (create if absent, merged by the bundler), `src/locales/*.json`, `crates/shotix-cli/src/args.rs`, `src-tauri/src/commands.rs`, `crates/shotix-core/src/{naming or the module that builds file names,browser.rs,engine/*}`, `src/lib/library.ts`
+- Create: `docs/plans/2026-12-08-release-checklist.md`
+
+- [ ] **Step 1: Menu localisation.**
+  - Every menu label (app menu About/Services/Hide/Hide Others/Show All/Quit, File, Edit, Window) comes from the catalogues in all four languages; the menu is rebuilt when the UI language changes.
+  - `CFBundleLocalizations` = `de`, `en`, `pl`, `fr` in the bundle's Info.plist, so the native open/save panels follow the system language.
+  - Test: the menu builder yields the catalogue labels for each language (unit test on the label table; no window needed).
+- [ ] **Step 2: CLI `--collection` reads URLs only.** Library collection entries go through the URL parser, never through the file-list reader; a non-URL entry is an error naming the entry. Test: a collection holding a local file path fails and does not read the file.
+- [ ] **Step 3: `open_folder` refuses macOS bundles** (a directory whose name ends in `.app`, `.bundle`, `.framework`, case-insensitive) with a clear error. Test.
+- [ ] **Step 4: IPv6 hosts in file names.** `[`, `]` and `:` in a host become `-` in output file names. Test with `http://[::1]:8080/`. Existing parity names are unchanged.
+- [ ] **Step 5: Pinned browser archives.** Download the Chrome for Testing headless-shell archives for 158.0.8127.107 (mac-arm64, mac-x64, linux64, win64) once, compute SHA-256, store them in `browser.rs` per platform; the installer verifies the archive before unpacking and fails with a clear error on mismatch (no unpacked files left). Tests: mismatch → error and clean target dir; the pinned table covers every supported platform.
+- [ ] **Step 6: Profile directory removal** waits until the browser process has exited (bounded, at most 2 s), then removes the directory, retrying briefly on failure. Test with the real browser where available.
+- [ ] **Step 7: Output-folder check agrees with the backend on every platform.** The UI's full-path check follows the platform the app runs on (Windows: drive or UNC; macOS/Linux: `/` or `~/`). Tests for both rule sets.
+- [ ] **Step 8: CI-robust tests.** `unwritable_out_dir` skips with a message when running as root; the capture test's `elapsed < 10s` bound becomes a generous bound or is removed if it asserts nothing the spec needs.
+- [ ] **Step 9: Release checklist** `docs/plans/2026-12-08-release-checklist.md` lists what only a person or the first CI run can verify, each with how to check it:
+  - app acceptance M1–M5 (`docs/plans/2026-12-08-app-acceptance.md`);
+  - parity on a second site;
+  - Windows: browser version read (`probe_version`), the exit kill via `taskkill`, `.ico` margin, SmartScreen note;
+  - Linux: icon margin, AppImage launch;
+  - the universal macOS sidecar (`lipo`) in the release build;
+  - Apple signing and notarisation secrets present; first `brew audit --cask shotix` after the first release.
+- [ ] **Step 10:** all gates green; commit per logical change.
