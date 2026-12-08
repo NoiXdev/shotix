@@ -9,7 +9,7 @@ const pl: Messages = {
   // Collection bar
   collection: 'Kolekcja',
   noCollection: 'Bez kolekcji',
-  modified: 'Zmieniono',
+  modified: 'Zmieniona',
   save: 'Zapisz',
   collectionMenu: 'Zarządzaj kolekcją',
   newCollection: 'Nowa kolekcja…',
@@ -40,7 +40,7 @@ const pl: Messages = {
   importKeepBoth: 'Zachowaj obie wersje',
 
   // Main
-  urls: 'Adresy URL, jeden w wierszu',
+  urls: 'Adresy URL, po jednym w wierszu',
   loadList: 'Wczytaj listę…',
   sizes: 'Rozmiary',
   custom: '+ własny',
@@ -55,9 +55,9 @@ const pl: Messages = {
   preset: 'Szablon',
   saveAsPreset: 'Zapisz…',
   presetSaveTitle: 'Zapisz szablon',
-  lastPresetHint: 'Nie można usunąć ostatniego szablonu.',
+  lastPresetHint: 'Musi pozostać co najmniej jeden szablon.',
   dpr: 'Gęstość pikseli',
-  wait: 'Dodatkowe oczekiwanie (ms)',
+  wait: 'Dodatkowy czas oczekiwania (ms)',
   mobile: 'Widok mobilny (dotyk) poniżej 768\u00a0px',
   hide: 'Dodatkowo ukryj (selektory CSS)',
   cookies: 'Ustaw pliki cookie przed wczytaniem',
@@ -75,12 +75,12 @@ const pl: Messages = {
   go: 'Zrób zrzuty ekranu',
   cancel: 'Anuluj',
   cancelled: 'Anulowano',
-  busy: 'Zrzuty ekranu są już wykonywane.',
+  busy: 'Trwa już wykonywanie zrzutów ekranu.',
   of: 'z',
   home: 'Strona główna',
   openFolder: 'Otwórz folder',
-  // Counted by the total: "z 1 obrazu", but "z 2 obrazów", "z 5 obrazów".
-  done: 'Gotowe: {ok} z {total} obrazu | Gotowe: {ok} z {total} obrazów | Gotowe: {ok} z {total} obrazów',
+  // Counted by the total: "z 1 zrzutu", but "z 2 zrzutów", "z 5 zrzutów".
+  done: 'Gotowe: {ok} z {total} zrzutu | Gotowe: {ok} z {total} zrzutów | Gotowe: {ok} z {total} zrzutów',
   noUrl: 'Podaj co najmniej jeden adres URL.',
   invalidUrl: 'Nieprawidłowy adres URL: {url}',
   noSize: 'Wybierz co najmniej jeden rozmiar.',
@@ -94,7 +94,7 @@ const pl: Messages = {
 
   // Library notices
   readOnlyNotice:
-    'Twoje kolekcje i szablony pochodzą z nowszej wersji Shotix. Zmiany nie zostaną zapisane.',
+    'Twoje kolekcje i szablony pochodzą z nowszej wersji aplikacji Shotix. Zmiany nie zostaną zapisane.',
   recoveryFailedNotice:
     'Nie udało się wczytać kolekcji i szablonów: {error}. Zmiany nie zostaną zapisane.',
   recoveredNotice:

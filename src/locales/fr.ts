@@ -20,8 +20,8 @@ const fr: Messages = {
   importFile: 'Importer…',
   delete: 'Supprimer',
   deleteConfirm: 'Supprimer «\u202f{name}\u202f»\u202f? Cette action est irréversible.',
-  usesPreset: 'utilise le modèle',
-  ownSettings: 'réglages propres',
+  usesPreset: 'utilise le préréglage',
+  ownSettings: 'réglages personnalisés',
   urlsCount: '{n} URL',
 
   // Save dialog
@@ -29,12 +29,12 @@ const fr: Messages = {
   name: 'Nom',
   withSettings: 'Enregistrer aussi les réglages',
   withSettingsHint:
-    'Les tailles, le thème et les réglages avancés sont alors enregistrés avec la collection. Sinon, elle utilise le modèle actuel.',
+    'Les tailles, le thème et les réglages avancés sont alors enregistrés avec la collection. Sinon, elle utilise le préréglage actuel.',
 
   // Import conflicts
-  importConflictPreset: 'Un modèle nommé «\u202f{name}\u202f» existe déjà.',
+  importConflictPreset: 'Un préréglage nommé «\u202f{name}\u202f» existe déjà.',
   importConflictCollection: 'Une collection nommée «\u202f{name}\u202f» existe déjà.',
-  importLink: 'Lier au modèle existant',
+  importLink: 'Lier au préréglage existant',
   importOwn: 'Garder ses propres réglages',
   importReplace: 'Remplacer',
   importKeepBoth: 'Garder les deux',
@@ -52,23 +52,23 @@ const fr: Messages = {
 
   // Advanced settings
   advanced: 'Réglages avancés',
-  preset: 'Modèle',
+  preset: 'Préréglage',
   saveAsPreset: 'Enregistrer…',
-  presetSaveTitle: 'Enregistrer le modèle',
-  lastPresetHint: 'Le dernier modèle ne peut pas être supprimé.',
+  presetSaveTitle: 'Enregistrer le préréglage',
+  lastPresetHint: 'Le seul préréglage restant ne peut pas être supprimé.',
   dpr: 'Densité de pixels',
   wait: 'Attente supplémentaire (ms)',
-  mobile: 'Affichage mobile (tactile) sous 768\u00a0px',
-  hide: 'Masquer en plus (sélecteurs CSS)',
+  mobile: 'Affichage mobile (tactile) en dessous de 768\u00a0px',
+  hide: 'Masquer également (sélecteurs CSS)',
   cookies: 'Définir des cookies avant le chargement',
   storage: 'Clé localStorage pour le thème',
   out: 'Dossier de destination',
   pick: 'Choisir…',
-  checkUpdates: 'Rechercher des mises à jour',
+  checkUpdates: 'Rechercher automatiquement les mises à jour',
   browser: 'Navigateur',
   browserBuiltin: 'Intégré',
   browserOwn: 'Votre navigateur',
-  browserDetected: 'Trouvé\u00a0: {version}',
+  browserDetected: 'Détecté\u00a0: {version}',
   browserInvalid: 'Impossible de lancer un navigateur depuis ce chemin.',
 
   // Run
@@ -77,9 +77,9 @@ const fr: Messages = {
   cancelled: 'Annulé',
   busy: 'Des captures sont déjà en cours.',
   of: 'sur',
-  home: 'Accueil',
+  home: 'Page d’accueil',
   openFolder: 'Ouvrir le dossier',
-  done: 'Images terminées\u00a0: {ok} sur {total}',
+  done: 'Captures terminées\u00a0: {ok} sur {total}',
   noUrl: 'Saisissez au moins une URL.',
   invalidUrl: 'URL non valide\u00a0: {url}',
   noSize: 'Choisissez au moins une taille.',
@@ -93,11 +93,11 @@ const fr: Messages = {
 
   // Library notices
   readOnlyNotice:
-    'Vos collections et modèles proviennent d’une version plus récente de Shotix. Les modifications ne seront pas enregistrées.',
+    'Vos collections et préréglages proviennent d’une version plus récente de Shotix. Les modifications ne seront pas enregistrées.',
   recoveryFailedNotice:
-    'Impossible de charger vos collections et modèles\u00a0: {error}. Les modifications ne seront pas enregistrées.',
+    'Impossible de charger vos collections et préréglages\u00a0: {error}. Les modifications ne seront pas enregistrées.',
   recoveredNotice:
-    'Vos collections et modèles enregistrés étaient endommagés et ont été réinitialisés. L’ancien fichier a été conservé sous {path}.',
+    'Vos collections et préréglages enregistrés étaient endommagés et ont été réinitialisés. L’ancien fichier a été conservé sous {path}.',
 
   // Update notice
   updateTitle: 'La version {v} est disponible',
