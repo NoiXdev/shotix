@@ -27,7 +27,6 @@ const fr: Messages = {
   discard: 'Abandonner',
   usesPreset: 'utilise le préréglage',
   ownSettings: 'réglages personnalisés',
-  urlsCount: '{n} URL',
 
   // Save dialog
   saveTitle: 'Enregistrer la collection',

@@ -27,7 +27,6 @@ const pl: Messages = {
   discard: 'Odrzuć',
   usesPreset: 'używa szablonu',
   ownSettings: 'własne ustawienia',
-  urlsCount: '{n} adres URL | {n} adresy URL | {n} adresów URL',
 
   // Save dialog
   saveTitle: 'Zapisz kolekcję',

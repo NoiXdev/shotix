@@ -9,6 +9,7 @@ import {
   brixLabels,
   detectLanguage,
   i18n,
+  polish,
   messages,
   type Lang,
 } from '../i18n'
@@ -185,18 +186,19 @@ describe('catalogues', () => {
 
 describe('plurals', () => {
   it('Polish has three forms', () => {
+    // one, few (2–4, 22–24 but not 12–14), many
+    const form = (n: number) => polish(n, 3)
+    expect([1, 3, 5, 12, 22, 0, 104, 114].map(form)).toEqual([0, 1, 2, 2, 1, 2, 1, 2])
+    expect(polish(1, 2)).toBe(0)
+    expect(polish(5, 2)).toBe(1)
     const t = use('pl')
-    expect(t('urlsCount', 1)).toBe('1 adres URL')
-    expect(t('urlsCount', 3)).toBe('3 adresy URL')
-    expect(t('urlsCount', 5)).toBe('5 adresów URL')
-    expect(t('urlsCount', 12)).toBe('12 adresów URL')
-    expect(t('urlsCount', 22)).toBe('22 adresy URL')
-    expect(t('urlsCount', 0)).toBe('0 adresów URL')
+    expect(t('done', { ok: 1, total: 1 }, 1)).toBe('Gotowe: 1 z 1 zrzutu')
+    expect(t('done', { ok: 2, total: 5 }, 5)).toBe('Gotowe: 2 z 5 zrzutów')
   })
 
   it('English and German count one and many', () => {
-    expect(use('en')('urlsCount', 1)).toBe('1 URL')
-    expect(use('en')('urlsCount', 0)).toBe('0 URLs')
+    expect(use('en')('done', { ok: 1, total: 1 }, 1)).toBe('1 of 1 image done')
+    expect(use('en')('done', { ok: 0, total: 0 }, 0)).toBe('0 of 0 images done')
     expect(use('de')('done', { ok: 1, total: 1 }, 1)).toBe('1 von 1 Bild fertig')
     expect(use('de')('done', { ok: 2, total: 5 }, 5)).toBe('2 von 5 Bildern fertig')
   })

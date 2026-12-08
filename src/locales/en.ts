@@ -26,7 +26,6 @@ const en = {
   discard: 'Discard',
   usesPreset: 'uses preset',
   ownSettings: 'own settings',
-  urlsCount: '{n} URL | {n} URLs',
 
   // Save dialog
   saveTitle: 'Save collection',

@@ -31,7 +31,7 @@ export function detectLanguage(nav: string, saved?: string | null): Lang {
 type PluralRule = (count: number, choices: number) => number
 
 /** Polish: one, few (2–4, 22–24 … but not 12–14), many (0, 5–21, …). */
-const polish: PluralRule = (count, choices) => {
+export const polish: PluralRule = (count, choices) => {
   const n = Math.abs(count)
   if (choices < 3) return n === 1 ? 0 : Math.min(1, choices - 1)
   if (n === 1) return 0

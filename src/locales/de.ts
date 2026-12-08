@@ -25,7 +25,6 @@ const de: Messages = {
   discard: 'Verwerfen',
   usesPreset: 'nutzt Vorlage',
   ownSettings: 'eigene Einstellungen',
-  urlsCount: '{n} URL | {n} URLs',
 
   // Save dialog
   saveTitle: 'Sammlung speichern',
