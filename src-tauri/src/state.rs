@@ -53,6 +53,8 @@ pub struct AppState {
     run: Mutex<Option<CancellationToken>>,
     /// Set when the library must not be saved (written by a newer version, or unreadable).
     read_only: AtomicBool,
+    /// Serialises saves, in call order (they share one temporary file).
+    pub save_lock: tokio::sync::Mutex<()>,
     /// Cancels every run and download; fired when the app closes.
     shutdown: CancellationToken,
     /// Set once the app has started to exit.
@@ -70,6 +72,7 @@ impl AppState {
             library: Mutex::new(library),
             run: Mutex::new(None),
             read_only: AtomicBool::new(false),
+            save_lock: tokio::sync::Mutex::new(()),
             shutdown: CancellationToken::new(),
             exiting: AtomicBool::new(false),
             active: watch::Sender::new(0),

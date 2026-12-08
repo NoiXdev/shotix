@@ -104,6 +104,7 @@ pub async fn save_library(state: State<'_, AppState>, library: Library) -> Resul
                 .into(),
         );
     }
+    let _saving = state.save_lock.lock().await;
     let path = state.paths.library.clone();
     tokio::task::spawn_blocking(move || library.save(&path))
         .await
@@ -572,6 +573,27 @@ mod tests {
         let again = load_library(app.state()).await.unwrap();
         assert_eq!(again.outcome, "loaded");
         assert_eq!(again.library.language.as_deref(), Some("fr"));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn concurrent_saves_all_succeed() {
+        // Saves share one temporary file, so they must not overlap.
+        let root = tempfile::tempdir().unwrap();
+        let app = app_with(root.path(), None);
+        let base = load_library(app.state()).await.unwrap().library;
+        let mut saves = tokio::task::JoinSet::new();
+        for i in 0..20 {
+            let mut lib = base.clone();
+            lib.dismissed_update = Some(format!("1.0.{i}"));
+            let handle = app.handle().clone();
+            saves.spawn(async move { save_library(handle.state(), lib).await });
+        }
+        while let Some(result) = saves.join_next().await {
+            result.unwrap().unwrap();
+        }
+        let saved = load_library(app.state()).await.unwrap();
+        assert_eq!(saved.outcome, "loaded");
+        assert!(saved.library.dismissed_update.is_some());
     }
 
     #[tokio::test]
