@@ -1,0 +1,5 @@
+@import '@noix-dev/brix-tokens';
+@import '@noix-dev/brix-tokens/themes/noix.css';
+@import '@noix-dev/brix-vue/styles.css';
+@source "./";
+html, body { background: var(--background); }

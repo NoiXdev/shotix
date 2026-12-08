@@ -1,0 +1,1 @@
+{"name":"gui-mock","private":true,"type":"module","scripts":{"dev":"vite --port 5199 --strictPort","build":"vite build"},"devDependencies":{"@tailwindcss/vite":"^4.3.5","@vitejs/plugin-vue":"^6.1.1","tailwindcss":"^4.3.5","vite":"^8.4.2"},"dependencies":{"@noix-dev/brix-core":"^0.2.0","@noix-dev/brix-tokens":"^0.2.0","@noix-dev/brix-vue":"^0.2.0","vue":"^3.5.47"}}
