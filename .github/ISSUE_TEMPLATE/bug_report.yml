@@ -1,0 +1,102 @@
+name: Bug report
+description: Shotix behaves differently than it should.
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. The fields below usually decide whether a
+        report can be acted on or has to be guessed at.
+
+        **Please do not paste cookie values, tokens or passwords.** If you
+        attach an exported `.shotix.json`, remove any cookie that holds a
+        secret first.
+
+  - type: input
+    id: version
+    attributes:
+      label: Shotix version
+      description: The app's About window, or `shotix --version`.
+      placeholder: '0.1.0'
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and version
+      placeholder: 'macOS 15.5, Windows 11 23H2, Ubuntu 24.04'
+    validations:
+      required: true
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: App or command line?
+      options:
+        - App
+        - Command line
+        - Both
+    validations:
+      required: true
+
+  - type: input
+    id: url
+    attributes:
+      label: The URL
+      description: |
+        The page that goes wrong. If it is private or a confidential staging
+        address, leave it out and describe the page instead (what it is built
+        with, what is special about it).
+    validations:
+      required: true
+
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings used
+      description: |
+        Sizes, colour scheme, pixel density, extra wait, mobile, hidden
+        elements. For the command line, paste the command. Or attach the
+        exported `.shotix.json`, without cookies that hold secrets.
+      placeholder: |
+        sizes 1520x949 and 390x774, light and dark, mobile on
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, in as much detail as you have. Copy an error message word for word if there was one.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected instead
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: The result you got, or the app window. Drag images into this field.
+
+  - type: textarea
+    id: anything-else
+    attributes:
+      label: Anything else
+      description: What you had tried before it started, and whether it happens every time.
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Before you post
+      options:
+        - label: I searched the existing issues and this is not one of them.
+          required: true
+        - label: Nothing I pasted above contains a secret such as a cookie value or a password.
+          required: true

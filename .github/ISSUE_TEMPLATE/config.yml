@@ -1,0 +1,16 @@
+# Blank issues stay ON deliberately: a question, a packaging problem or a
+# documentation gap should not have to be squeezed into one of the two forms.
+blank_issues_enabled: true
+
+contact_links:
+  # The address is in `about` on purpose: GitHub serves /security/policy from
+  # the DEFAULT branch, so until SECURITY.md reaches it that page shows no
+  # policy while this entry still has to tell someone where to write.
+  - name: Security problem — do not open a public issue
+    url: https://github.com/NoiXdev/shotix/security/policy
+    about: >-
+      Write to security@noix.dev instead. Include what you did and what
+      happened, and leave every secret out.
+  - name: About Shotix
+    url: https://www.noix.dev/projekte/shotix
+    about: The project page, with what Shotix is and where to get it.
