@@ -6,8 +6,15 @@ release workflow. Each item says how to check it and what to do with the
 result. Tick an item once it has been checked on the build that is about to
 ship.
 
-Collected from the Plan 1, Plan 2 and Plan 3 reviews (see
-`.superpowers/sdd/2026-12-08-shotix-plan-3-repo-release/progress.md`).
+Collected from the Plan 1, Plan 2 and Plan 3 reviews.
+
+**Where the builds come from.** A release dry run builds every platform but
+keeps none of the bundles. For the checks below that need an installer, run
+the **Package** workflow (`.github/workflows/package.yml`: Actions › Package ›
+Run workflow, from the branch to check) and download its artifacts:
+`shotix-macos-universal` (DMG), `shotix-windows-x64` (NSIS installer) and
+`shotix-linux-x64` (`.deb`, `.rpm`, AppImage). They are unsigned and carry the
+version in `package.json`.
 
 ## Before the first release
 
@@ -26,13 +33,20 @@ Collected from the Plan 1, Plan 2 and Plan 3 reviews (see
   and *Advanced settings › Output folder › Choose…*: the panels are German.
   `CFBundleLocalizations` is in the bundle's plist
   (`plutil -p Shotix.app/Contents/Info.plist`); this checks that macOS uses it.
+- [ ] **Polish and French wording (native speakers).** A native speaker of
+  each language reads the whole UI (every panel, dialog, error and the
+  progress texts, `src/locales/pl.ts` and `fr.ts`) and the app menu in that
+  language, against what macOS itself says in its own menus (Hide Others,
+  Show All, Enter Full Screen, Minimize, Zoom). The de and en wording was
+  checked against macOS; pl and fr were not. Fix the catalogues and
+  `src-tauri/tests/fixtures/menu-labels.json` together.
 - [ ] **Parity on a second site.** The spec asks for parity with `shoot.mjs`
   on two sites; `docs/plans/2026-12-08-parity-report.md` covers one. Repeat
   its procedure on a second, unrelated public site, both widths and themes,
   and add the results to the report. Any difference beyond anti-aliasing is
   a bug to fix before the release.
 
-### Windows (first Windows build, from the release workflow's dry run)
+### Windows (the Package workflow's `shotix-windows-x64` installer)
 
 - [ ] **Browser version read.** *Advanced settings › Browser › Own browser*
   with an installed Chrome or Edge shows its version. `chrome.exe --version`
@@ -54,7 +68,7 @@ Collected from the Plan 1, Plan 2 and Plan 3 reviews (see
   writes `---1--<port>_home_<width>_<theme>.png` (IPv6 hosts may not put
   `[`, `]` or `:` into Windows file names).
 
-### Linux
+### Linux (the Package workflow's `shotix-linux-x64` packages)
 
 - [ ] **AppArmor and the browser sandbox (Ubuntu ≥ 23.10).** Ubuntu
   restricts unprivileged user namespaces through AppArmor
@@ -76,17 +90,33 @@ Collected from the Plan 1, Plan 2 and Plan 3 reviews (see
 - [ ] **First dry run from main.** Run *Release* with `dry_run: true` from
   main once the branch is merged. Every platform builds; nothing is
   committed, tagged or uploaded.
-- [ ] **A dry run from another branch rehearses only part of it.** The
-  shared workflow's `prepare` job checks out main, so a dry run from a
-  feature branch builds main's code for the app, and only this repository's
-  own jobs (CLI archives) use the branch. Rely on the dry run from main.
+- [ ] **A dry run from another branch.** Only the shared workflow's
+  `prepare` job checks out main (it computes the version and the
+  changelog). The build jobs and this repository's CLI archive jobs check
+  out the dispatched ref, so a dry run from a branch builds that branch's
+  code with main's next version and changelog. It uploads nothing either
+  way; the bundles to test come from the Package workflow.
+- [ ] **Windows installer only (NSIS).** `src-tauri/tauri.windows.conf.json`
+  limits Windows to the NSIS installer, because the MSI bundler rejects
+  prerelease versions such as `1.1.0-beta.1`. The first prerelease, if any,
+  shows a Windows `-setup.exe` among its assets, and the CLI archives and
+  the release job are green. There is no `.msi`; decide later whether
+  administrators need one (it would need `bundle.windows.wix.version`).
+- [ ] **A platform job fails.** The GitHub release is published before the
+  builds finish, so a failed platform build leaves the release without that
+  platform's assets. For a transient failure (runner, network), open the
+  run and use *Re-run failed jobs*: the builds upload to the same release,
+  and the CLI archive and Homebrew jobs follow. A failure that repeats on a
+  re-run is a bug: fix it on main and release the next patch version.
 - [ ] **CLI tarball on ubuntu-22.04.** The Linux CLI archive is built on
   ubuntu-22.04 (glibc 2.35) to match the shared workflow's Linux build. If
   the shared workflow moves its Linux build to a newer runner, move the CLI
   job with it, and the other way round.
-- [ ] **Universal macOS sidecar.** In the dry run's macOS DMG,
-  `lipo -info Shotix.app/Contents/MacOS/shotix` reports `x86_64 arm64`, and
-  `shotix --version` runs natively and under `arch -x86_64`.
+- [ ] **Universal macOS sidecar.** In the Package workflow's
+  `shotix-macos-universal` DMG, `lipo -info Shotix.app/Contents/MacOS/shotix`
+  reports `x86_64 arm64`, and `shotix --version` runs natively and under
+  `arch -x86_64`. The released DMG is built the same way by the shared
+  workflow; check it once more after the first release.
 - [ ] **DMG name.** The release asset is `Shotix_<version>_universal.dmg`,
   as the cask's `url` expects. If the name differs, fix the cask before the
   first bump.
@@ -113,10 +143,21 @@ Collected from the Plan 1, Plan 2 and Plan 3 reviews (see
 
 ### Homebrew
 
-- [ ] **Cask version and checksum.** `Casks/shotix.rb` in the tap carries a
-  placeholder version and `sha256 :no_check`. The first signed final
-  release's `homebrew` job dispatches the tap's bump, which sets both.
-  Check the tap's commit afterwards.
+- [ ] **Cask version and checksum.** `Casks/shotix.rb` (tap branch
+  `feat/shotix-cask`) carries the placeholders `version "0.1.0"` and a
+  quoted `sha256` of 64 zeros: the tap's `bump.yml` rewrites only a quoted
+  checksum, so the placeholder must stay a string (`:no_check` makes the
+  bump fail). Version 0.1.0 is never released, so in this order:
+  1. Merge the tap branch into the tap's main **just before** dispatching the
+     first final release, not earlier: until the bump lands, `brew install
+     --cask noixdev/tap/shotix` points at a release that does not exist.
+  2. Dispatch the first final, signed release of Shotix.
+  3. Check the tap's **Actions** run (*Bump*), not only Shotix's `homebrew`
+     job: that job only dispatches, so it is green even when the bump fails.
+     The run must be green and the tap's main must have a commit
+     `chore(shotix): <version>` with the DMG's checksum. If it failed, run
+     the command that Shotix's `homebrew` job prints, or fix the cask by
+     hand with the release's version and the DMG's SHA-256.
 - [ ] **`brew audit`.** After that bump: `brew audit --cask --online shotix`
   and `brew style --cask shotix` in the tap are clean.
 - [ ] **Install and zap on a real machine.** `brew install --cask
@@ -128,11 +169,30 @@ Collected from the Plan 1, Plan 2 and Plan 3 reviews (see
 
 ### Repository
 
-- [ ] **`examples/example.shotix.json`.** The spec makes it the documented
-  example preset, so it names a customer's site in a public repository.
-  Before going public, decide whether a neutral example (say,
-  `example.shotix.json` with placeholder selectors) replaces it, and update
-  the spec, README and CLI docs with it.
+- [ ] **The customer's name in the public repository.** The spec makes
+  `examples/example.shotix.json` the documented example preset, so it names a
+  customer's site. The customer (example, its CMS and local sites) is also
+  named in the tests that read the example (`crates/shotix-cli/src/args.rs`,
+  `crates/shotix-core/src/exchange.rs`, `crates/shotix-core/src/settings.rs`)
+  and throughout `docs/specs/` (the design spec and the GUI mock under
+  `docs/specs/assets/`) and `docs/plans/` (Plans 1, 3 and 4, the parity
+  report, this checklist). Before going public, decide whether a neutral
+  example (say, `example.shotix.json` with placeholder selectors) replaces
+  it, whether the specs and plans are published as they are, reworded, or
+  kept out of the public history, and update the README and CLI docs to
+  match. `git grep -ilw -e example -e CMS -e local` lists what is left.
+- [ ] **Licence texts in the installers.** `THIRD-PARTY-NOTICES.md` is a
+  table of name, version and licence; it has no licence texts or copyright
+  lines, and only the CLI archives carry it. The DMG, the Windows installer
+  and the Linux packages carry no notices at all, while MIT, BSD and
+  Apache-2.0 normally ask for the licence text and copyright notice in
+  binary redistributions. Recommendation: generate the full texts with a
+  generator (a cargo-about-style tool for the crates, the packages' own
+  licence files for npm), ship that file in every installer through
+  `bundle.resources` in `src-tauri/tauri.conf.json`, and link it from the
+  About window or the README. Whether the current table is enough is a
+  legal decision for the maintainer to make before the first public
+  release.
 - [ ] **Remove the "local only" note.** At publication, delete the line
   *Local only until asked: no pushes, no repository creation.* from
   `CLAUDE.md`.
