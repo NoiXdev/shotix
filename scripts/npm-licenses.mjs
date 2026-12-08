@@ -32,6 +32,11 @@ export const ALLOWED = new Set([
   'CDLA-Permissive-2.0',
 ])
 
+// `X WITH exception` pairs, matching deny.toml. An exception changes the terms of
+// the licence it is attached to, so each pair is allowed on its own: an allowed X
+// does not carry an arbitrary exception with it.
+export const ALLOWED_WITH = new Set(['Apache-2.0 WITH LLVM-exception'])
+
 /** Production dependencies of this package (the root package itself is excluded). */
 export function readProductionPackages(start = process.cwd()) {
   return new Promise((resolve, reject) => {
@@ -44,7 +49,7 @@ export function readProductionPackages(start = process.cwd()) {
 
 /**
  * Whether an SPDX expression is covered by the allow-list: `A OR B` needs one
- * allowed side, `A AND B` needs both, `X WITH exception` is judged by X.
+ * allowed side, `A AND B` needs both, `X WITH exception` must be in ALLOWED_WITH.
  * An unparsable expression is not allowed.
  */
 export function isAllowed(expression) {
@@ -82,7 +87,11 @@ export function isAllowed(expression) {
     if (token === ')' || token === 'AND' || token === 'OR' || token === 'WITH') {
       throw new Error(`unexpected ${token}`)
     }
-    if (tokens[pos] === 'WITH') pos += 2
+    if (tokens[pos] === 'WITH') {
+      const exception = tokens[pos + 1]
+      pos += 2
+      return exception !== undefined && ALLOWED_WITH.has(`${token} WITH ${exception}`)
+    }
     return ALLOWED.has(token)
   }
 
