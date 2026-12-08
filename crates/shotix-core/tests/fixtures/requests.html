@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>requests</title>
+<style>
+  html, body { margin: 0; padding: 0; }
+  body { background: #ffffff; }
+  img { display: inline-block; width: 10px; height: 10px; }
+</style>
+</head>
+<body>
+<script>
+  // Many fast requests: their start and end events arrive close together.
+  for (let i = 0; i < 1000; i++) {
+    const img = document.createElement('img');
+    img.src = '/img/red.png?n=' + i;
+    document.body.appendChild(img);
+  }
+</script>
+</body>
+</html>

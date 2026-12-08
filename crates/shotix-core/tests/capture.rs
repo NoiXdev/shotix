@@ -158,6 +158,30 @@ async fn lazy_image_loaded() {
 }
 
 #[tokio::test]
+async fn many_fast_requests_do_not_stall_network_idle() {
+    // The start and end events of a request reach the idle tracker through separate
+    // listeners; an end seen before its start must not leave the request in flight
+    // until the 15 s network-idle cap.
+    let dir = tempfile::tempdir().unwrap();
+    let site = support::serve().await;
+    let browser = support::browser().await;
+    let started = Instant::now();
+    let r = run_with(
+        vec![site.join("requests.html").unwrap()],
+        settings(dir.path()),
+        &browser,
+        false,
+    )
+    .await;
+    let elapsed = started.elapsed();
+    assert_eq!(support::pixel(&r.file(), 5, 5), RED);
+    assert!(
+        elapsed < Duration::from_secs(10),
+        "network idle stalled: {elapsed:?}"
+    );
+}
+
+#[tokio::test]
 async fn reveal_blocks_visible() {
     let dir = tempfile::tempdir().unwrap();
     let r = shot("reveal.html", settings(dir.path())).await;
