@@ -5,7 +5,7 @@ mod page;
 mod processes;
 
 pub use processes::BrowserProcesses;
-use processes::Registration;
+use processes::{EXIT_WAIT, Registration, remove_profile};
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -277,14 +277,15 @@ fn hide_rules(selectors: &[String]) -> Vec<String> {
 struct Session {
     browser: Browser,
     handler: JoinHandle<()>,
-    /// Dropped after the browser (killed on drop) and before the slow
-    /// removal of the profile, which keeps the time a recorded id outlives
-    /// its process short. It does not close it: `close` reaps the browser
-    /// before the struct drops this, so for a few instructions `kill_all`
-    /// could still signal the id should the system have reused it already.
-    /// Sequential ids (macOS, Linux) make that practically impossible.
-    _recorded: Option<Registration>,
-    _profile: tempfile::TempDir,
+    /// Dropped by `close` once the browser has exited and before the
+    /// profile is removed, which keeps the time a recorded id outlives its
+    /// process short: for a few instructions `kill_all` could still signal
+    /// the id should the system have reused it already. Sequential ids
+    /// (macOS, Linux) make that practically impossible. Without `close`,
+    /// dropped after the browser (killed on drop).
+    recorded: Option<Registration>,
+    /// Removed by `close`; dropping it removes what is left, if anything.
+    profile: tempfile::TempDir,
 }
 
 impl Session {
@@ -316,8 +317,8 @@ impl Session {
         Ok(Session {
             browser,
             handler,
-            _recorded: recorded,
-            _profile: profile,
+            recorded,
+            profile,
         })
     }
 
@@ -336,7 +337,9 @@ impl Session {
         }
     }
 
-    /// Closes the browser, killing it unless it has exited within `grace`.
+    /// Closes the browser, killing it unless it has exited within `grace`,
+    /// and removes its profile once it has exited (waiting at most
+    /// `EXIT_WAIT` for that).
     async fn close(mut self, grace: Duration) {
         let browser = &mut self.browser;
         let closed = tokio::time::timeout(grace, async {
@@ -348,6 +351,12 @@ impl Session {
             let _ = self.browser.kill().await;
         }
         self.handler.abort();
+        // `wait` or `kill` has reaped the browser already, unless the kill
+        // failed.
+        let _ = tokio::time::timeout(EXIT_WAIT, self.browser.wait()).await;
+        drop(self.recorded.take());
+        let profile = self.profile.path().to_path_buf();
+        let _ = tokio::task::spawn_blocking(move || remove_profile(&profile)).await;
     }
 }
 
@@ -420,6 +429,56 @@ mod tests {
                 ".promo { display: none !important; }"
             ]
         );
+    }
+
+    /// The browser under test, where one is available: `SHOTIX_TEST_CHROME`
+    /// or the one the capture tests download into `target/test-browser`.
+    fn test_browser() -> Option<PathBuf> {
+        if let Some(path) = std::env::var_os("SHOTIX_TEST_CHROME").filter(|p| !p.is_empty()) {
+            return Some(PathBuf::from(path));
+        }
+        let platform = crate::browser::Platform::current()?;
+        let exe = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/test-browser")
+            .join(crate::browser::CHROME_VERSION)
+            .join(platform.executable());
+        exe.is_file().then_some(exe)
+    }
+
+    #[tokio::test]
+    async fn a_closed_session_leaves_no_profile() {
+        let Some(browser) = test_browser() else {
+            eprintln!("skipped: no test browser (run the capture tests first)");
+            return;
+        };
+        let processes = BrowserProcesses::default();
+        for grace in [CLOSE_TIMEOUT, Duration::ZERO] {
+            // A zero grace kills the browser instead of closing it.
+            let session = Session::launch(&browser, COMMAND_TIMEOUT, &processes)
+                .await
+                .unwrap();
+            let profile = session.profile.path().to_path_buf();
+            assert!(profile.is_dir());
+            session.close(grace).await;
+            assert!(!profile.exists(), "profile left behind ({grace:?})");
+            assert!(processes.pids().is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn kill_all_leaves_no_profile() {
+        let Some(browser) = test_browser() else {
+            eprintln!("skipped: no test browser (run the capture tests first)");
+            return;
+        };
+        let processes = BrowserProcesses::default();
+        let session = Session::launch(&browser, COMMAND_TIMEOUT, &processes)
+            .await
+            .unwrap();
+        let profile = session.profile.path().to_path_buf();
+        processes.kill_all();
+        assert!(!profile.exists(), "profile left behind");
+        session.close(Duration::ZERO).await;
     }
 
     #[test]
