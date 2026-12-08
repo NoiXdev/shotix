@@ -1,0 +1,110 @@
+import type { Messages } from './en'
+
+const de: Messages = {
+  // Header
+  language: 'Sprache',
+
+  // Collection bar
+  collection: 'Sammlung',
+  noCollection: 'Keine Sammlung',
+  modified: 'Geändert',
+  save: 'Speichern',
+  collectionMenu: 'Sammlung verwalten',
+  newCollection: 'Neue Sammlung …',
+  saveAs: 'Speichern unter …',
+  rename: 'Umbenennen …',
+  duplicate: 'Duplizieren',
+  exportFile: 'Exportieren …',
+  importFile: 'Importieren …',
+  delete: 'Löschen',
+  deleteConfirm: '„{name}“ löschen? Das lässt sich nicht rückgängig machen.',
+  usesPreset: 'nutzt Vorlage',
+  ownSettings: 'eigene Einstellungen',
+  urlsCount: '{n} URL | {n} URLs',
+
+  // Save dialog
+  saveTitle: 'Sammlung speichern',
+  name: 'Name',
+  withSettings: 'Einstellungen mitspeichern',
+  withSettingsHint:
+    'Größen, Farbschema und erweiterte Einstellungen gehören dann zur Sammlung. Ohne Haken nutzt sie die aktuelle Vorlage.',
+
+  // Import conflicts
+  importConflictPreset: 'Eine Vorlage namens „{name}“ gibt es schon.',
+  importConflictCollection: 'Eine Sammlung namens „{name}“ gibt es schon.',
+  importLink: 'Mit vorhandener Vorlage verknüpfen',
+  importOwn: 'Eigene Einstellungen behalten',
+  importReplace: 'Ersetzen',
+  importKeepBoth: 'Beide behalten',
+
+  // Main
+  urls: 'URLs, eine pro Zeile',
+  loadList: 'Liste laden …',
+  sizes: 'Größen',
+  custom: '+ eigene',
+  remove: 'Entfernen',
+  theme: 'Farbschema',
+  light: 'Hell',
+  dark: 'Dunkel',
+  both: 'Beide',
+
+  // Advanced settings
+  advanced: 'Erweiterte Einstellungen',
+  preset: 'Vorlage',
+  saveAsPreset: 'Speichern …',
+  presetSaveTitle: 'Vorlage speichern',
+  lastPresetHint: 'Die letzte Vorlage lässt sich nicht löschen.',
+  dpr: 'Pixeldichte',
+  wait: 'Extra warten (ms)',
+  mobile: 'Mobil-Darstellung (Touch) unter 768\u00a0px',
+  hide: 'Zusätzlich ausblenden (CSS-Selektoren)',
+  cookies: 'Cookies vor dem Laden setzen',
+  storage: 'localStorage-Schlüssel für das Farbschema',
+  out: 'Zielordner',
+  pick: 'Wählen …',
+  checkUpdates: 'Nach Updates suchen',
+  browser: 'Browser',
+  browserBuiltin: 'Mitgeliefert',
+  browserOwn: 'Eigener Browser',
+  browserDetected: 'Gefunden: {version}',
+  browserInvalid: 'Unter diesem Pfad lässt sich kein Browser starten.',
+
+  // Run
+  go: 'Screenshots machen',
+  cancel: 'Abbrechen',
+  cancelled: 'Abgebrochen',
+  busy: 'Es werden bereits Screenshots gemacht.',
+  of: 'von',
+  home: 'Startseite',
+  openFolder: 'Ordner öffnen',
+  done: '{ok} von {total} Bild fertig | {ok} von {total} Bildern fertig',
+  noUrl: 'Gib mindestens eine URL ein.',
+  invalidUrl: 'Keine gültige URL: {url}',
+  noSize: 'Wähle mindestens eine Größe.',
+  noTheme: 'Wähle ein Farbschema.',
+
+  // First-run browser set-up
+  browserTitle: 'Browser wird eingerichtet',
+  browserText: 'Einmalig beim ersten Start. Danach geht es ohne Wartezeit.',
+  setupError: 'Der Browser konnte nicht eingerichtet werden.',
+  retry: 'Erneut versuchen',
+
+  // Library notices
+  readOnlyNotice:
+    'Deine Sammlungen und Vorlagen stammen aus einer neueren Shotix-Version. Änderungen werden nicht gespeichert.',
+  recoveryFailedNotice:
+    'Deine Sammlungen und Vorlagen ließen sich nicht laden: {error}. Änderungen werden nicht gespeichert.',
+  recoveredNotice:
+    'Deine gespeicherten Sammlungen und Vorlagen waren beschädigt und wurden zurückgesetzt. Die alte Datei liegt jetzt unter {path}.',
+
+  // Update notice
+  updateTitle: 'Version {v} ist da',
+  updateText: 'Du nutzt {current}.',
+  updateAction: 'Herunterladen',
+  dismiss: 'Hinweis schließen',
+
+  // Dialogs
+  close: 'Schließen',
+}
+
+export default de

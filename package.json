@@ -17,7 +17,8 @@
     "@noix-dev/brix-tokens": "^1.0.0",
     "@noix-dev/brix-vue": "^1.0.0",
     "@tauri-apps/api": "^2.13.0",
-    "vue": "^3.5.47"
+    "vue": "^3.5.47",
+    "vue-i18n": "^11.4.27"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

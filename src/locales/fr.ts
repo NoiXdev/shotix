@@ -1,0 +1,112 @@
+import type { Messages } from './en'
+
+// French typography: a no-break space (\u00a0) before a colon and a narrow
+// no-break space (\u202f) before ; ! ? and inside « ».
+const fr: Messages = {
+  // Header
+  language: 'Langue',
+
+  // Collection bar
+  collection: 'Collection',
+  noCollection: 'Aucune collection',
+  modified: 'Modifiée',
+  save: 'Enregistrer',
+  collectionMenu: 'Gérer la collection',
+  newCollection: 'Nouvelle collection…',
+  saveAs: 'Enregistrer sous…',
+  rename: 'Renommer…',
+  duplicate: 'Dupliquer',
+  exportFile: 'Exporter…',
+  importFile: 'Importer…',
+  delete: 'Supprimer',
+  deleteConfirm: 'Supprimer «\u202f{name}\u202f»\u202f? Cette action est irréversible.',
+  usesPreset: 'utilise le modèle',
+  ownSettings: 'réglages propres',
+  urlsCount: '{n} URL',
+
+  // Save dialog
+  saveTitle: 'Enregistrer la collection',
+  name: 'Nom',
+  withSettings: 'Enregistrer aussi les réglages',
+  withSettingsHint:
+    'Les tailles, le thème et les réglages avancés sont alors enregistrés avec la collection. Sinon, elle utilise le modèle actuel.',
+
+  // Import conflicts
+  importConflictPreset: 'Un modèle nommé «\u202f{name}\u202f» existe déjà.',
+  importConflictCollection: 'Une collection nommée «\u202f{name}\u202f» existe déjà.',
+  importLink: 'Lier au modèle existant',
+  importOwn: 'Garder ses propres réglages',
+  importReplace: 'Remplacer',
+  importKeepBoth: 'Garder les deux',
+
+  // Main
+  urls: 'URL, une par ligne',
+  loadList: 'Charger une liste…',
+  sizes: 'Tailles',
+  custom: '+ personnalisée',
+  remove: 'Retirer',
+  theme: 'Thème de couleurs',
+  light: 'Clair',
+  dark: 'Sombre',
+  both: 'Les deux',
+
+  // Advanced settings
+  advanced: 'Réglages avancés',
+  preset: 'Modèle',
+  saveAsPreset: 'Enregistrer…',
+  presetSaveTitle: 'Enregistrer le modèle',
+  lastPresetHint: 'Le dernier modèle ne peut pas être supprimé.',
+  dpr: 'Densité de pixels',
+  wait: 'Attente supplémentaire (ms)',
+  mobile: 'Affichage mobile (tactile) sous 768\u00a0px',
+  hide: 'Masquer en plus (sélecteurs CSS)',
+  cookies: 'Définir des cookies avant le chargement',
+  storage: 'Clé localStorage pour le thème',
+  out: 'Dossier de destination',
+  pick: 'Choisir…',
+  checkUpdates: 'Rechercher des mises à jour',
+  browser: 'Navigateur',
+  browserBuiltin: 'Intégré',
+  browserOwn: 'Votre navigateur',
+  browserDetected: 'Trouvé\u00a0: {version}',
+  browserInvalid: 'Impossible de lancer un navigateur depuis ce chemin.',
+
+  // Run
+  go: 'Lancer les captures',
+  cancel: 'Annuler',
+  cancelled: 'Annulé',
+  busy: 'Des captures sont déjà en cours.',
+  of: 'sur',
+  home: 'Accueil',
+  openFolder: 'Ouvrir le dossier',
+  done: 'Images terminées\u00a0: {ok} sur {total}',
+  noUrl: 'Saisissez au moins une URL.',
+  invalidUrl: 'URL non valide\u00a0: {url}',
+  noSize: 'Choisissez au moins une taille.',
+  noTheme: 'Choisissez un thème de couleurs.',
+
+  // First-run browser set-up
+  browserTitle: 'Installation du navigateur',
+  browserText: 'Uniquement au premier lancement. Ensuite, tout démarre immédiatement.',
+  setupError: 'Impossible d’installer le navigateur.',
+  retry: 'Réessayer',
+
+  // Library notices
+  readOnlyNotice:
+    'Vos collections et modèles proviennent d’une version plus récente de Shotix. Les modifications ne seront pas enregistrées.',
+  recoveryFailedNotice:
+    'Impossible de charger vos collections et modèles\u00a0: {error}. Les modifications ne seront pas enregistrées.',
+  recoveredNotice:
+    'Vos collections et modèles enregistrés étaient endommagés et ont été réinitialisés. L’ancien fichier a été conservé sous {path}.',
+
+  // Update notice
+  updateTitle: 'La version {v} est disponible',
+  updateText: 'Vous utilisez la version {current}.',
+  updateAction: 'Télécharger',
+  dismiss: 'Fermer la notification',
+
+  // Dialogs
+  close: 'Fermer',
+}
+
+export default fr

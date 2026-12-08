@@ -1,0 +1,113 @@
+import type { Messages } from './en'
+
+// Counted messages carry three forms (one | few | many), chosen by the Polish
+// plural rule in i18n.ts.
+const pl: Messages = {
+  // Header
+  language: 'Język',
+
+  // Collection bar
+  collection: 'Kolekcja',
+  noCollection: 'Bez kolekcji',
+  modified: 'Zmieniono',
+  save: 'Zapisz',
+  collectionMenu: 'Zarządzaj kolekcją',
+  newCollection: 'Nowa kolekcja…',
+  saveAs: 'Zapisz jako…',
+  rename: 'Zmień nazwę…',
+  duplicate: 'Duplikuj',
+  exportFile: 'Eksportuj…',
+  importFile: 'Importuj…',
+  delete: 'Usuń',
+  deleteConfirm: 'Usunąć „{name}”? Tej operacji nie można cofnąć.',
+  usesPreset: 'używa szablonu',
+  ownSettings: 'własne ustawienia',
+  urlsCount: '{n} adres URL | {n} adresy URL | {n} adresów URL',
+
+  // Save dialog
+  saveTitle: 'Zapisz kolekcję',
+  name: 'Nazwa',
+  withSettings: 'Zapisz też ustawienia',
+  withSettingsHint:
+    'Rozmiary, schemat kolorów i ustawienia zaawansowane będą wtedy częścią kolekcji. Bez zaznaczenia kolekcja używa bieżącego szablonu.',
+
+  // Import conflicts
+  importConflictPreset: 'Szablon o nazwie „{name}” już istnieje.',
+  importConflictCollection: 'Kolekcja o nazwie „{name}” już istnieje.',
+  importLink: 'Połącz z istniejącym szablonem',
+  importOwn: 'Zachowaj własne ustawienia',
+  importReplace: 'Zastąp',
+  importKeepBoth: 'Zachowaj obie wersje',
+
+  // Main
+  urls: 'Adresy URL, jeden w wierszu',
+  loadList: 'Wczytaj listę…',
+  sizes: 'Rozmiary',
+  custom: '+ własny',
+  remove: 'Usuń',
+  theme: 'Schemat kolorów',
+  light: 'Jasny',
+  dark: 'Ciemny',
+  both: 'Oba',
+
+  // Advanced settings
+  advanced: 'Ustawienia zaawansowane',
+  preset: 'Szablon',
+  saveAsPreset: 'Zapisz…',
+  presetSaveTitle: 'Zapisz szablon',
+  lastPresetHint: 'Nie można usunąć ostatniego szablonu.',
+  dpr: 'Gęstość pikseli',
+  wait: 'Dodatkowe oczekiwanie (ms)',
+  mobile: 'Widok mobilny (dotyk) poniżej 768\u00a0px',
+  hide: 'Dodatkowo ukryj (selektory CSS)',
+  cookies: 'Ustaw pliki cookie przed wczytaniem',
+  storage: 'Klucz localStorage dla schematu kolorów',
+  out: 'Folder docelowy',
+  pick: 'Wybierz…',
+  checkUpdates: 'Sprawdzaj aktualizacje',
+  browser: 'Przeglądarka',
+  browserBuiltin: 'Wbudowana',
+  browserOwn: 'Własna przeglądarka',
+  browserDetected: 'Znaleziono: {version}',
+  browserInvalid: 'Nie udało się uruchomić przeglądarki z tej ścieżki.',
+
+  // Run
+  go: 'Zrób zrzuty ekranu',
+  cancel: 'Anuluj',
+  cancelled: 'Anulowano',
+  busy: 'Zrzuty ekranu są już wykonywane.',
+  of: 'z',
+  home: 'Strona główna',
+  openFolder: 'Otwórz folder',
+  // Counted by the total: "z 1 obrazu", but "z 2 obrazów", "z 5 obrazów".
+  done: 'Gotowe: {ok} z {total} obrazu | Gotowe: {ok} z {total} obrazów | Gotowe: {ok} z {total} obrazów',
+  noUrl: 'Podaj co najmniej jeden adres URL.',
+  invalidUrl: 'Nieprawidłowy adres URL: {url}',
+  noSize: 'Wybierz co najmniej jeden rozmiar.',
+  noTheme: 'Wybierz schemat kolorów.',
+
+  // First-run browser set-up
+  browserTitle: 'Przygotowywanie przeglądarki',
+  browserText: 'Tylko przy pierwszym uruchomieniu. Później aplikacja startuje od razu.',
+  setupError: 'Nie udało się przygotować przeglądarki.',
+  retry: 'Spróbuj ponownie',
+
+  // Library notices
+  readOnlyNotice:
+    'Twoje kolekcje i szablony pochodzą z nowszej wersji Shotix. Zmiany nie zostaną zapisane.',
+  recoveryFailedNotice:
+    'Nie udało się wczytać kolekcji i szablonów: {error}. Zmiany nie zostaną zapisane.',
+  recoveredNotice:
+    'Zapisane kolekcje i szablony były uszkodzone i zostały zresetowane. Stary plik zachowano jako {path}.',
+
+  // Update notice
+  updateTitle: 'Dostępna jest wersja {v}',
+  updateText: 'Używasz wersji {current}.',
+  updateAction: 'Pobierz',
+  dismiss: 'Zamknij powiadomienie',
+
+  // Dialogs
+  close: 'Zamknij',
+}
+
+export default pl

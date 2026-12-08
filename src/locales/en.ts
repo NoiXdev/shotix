@@ -1,0 +1,113 @@
+// The English catalogue is the reference: its shape is the `Messages` type the
+// other catalogues must match key for key. Message syntax is vue-i18n's:
+// `{name}` placeholders, `|` between plural forms.
+const en = {
+  // Header
+  language: 'Language',
+
+  // Collection bar
+  collection: 'Collection',
+  noCollection: 'No collection',
+  modified: 'Modified',
+  save: 'Save',
+  collectionMenu: 'Manage collection',
+  newCollection: 'New collection…',
+  saveAs: 'Save as…',
+  rename: 'Rename…',
+  duplicate: 'Duplicate',
+  exportFile: 'Export…',
+  importFile: 'Import…',
+  delete: 'Delete',
+  deleteConfirm: 'Delete “{name}”? This cannot be undone.',
+  usesPreset: 'uses preset',
+  ownSettings: 'own settings',
+  urlsCount: '{n} URL | {n} URLs',
+
+  // Save dialog
+  saveTitle: 'Save collection',
+  name: 'Name',
+  withSettings: 'Save settings with it',
+  withSettingsHint:
+    'Sizes, colour scheme and advanced settings then belong to the collection. Unticked, it uses the current preset.',
+
+  // Import conflicts
+  importConflictPreset: 'A preset called “{name}” already exists.',
+  importConflictCollection: 'A collection called “{name}” already exists.',
+  importLink: 'Link to the existing preset',
+  importOwn: 'Keep its own settings',
+  importReplace: 'Replace',
+  importKeepBoth: 'Keep both',
+
+  // Main
+  urls: 'URLs, one per line',
+  loadList: 'Load list…',
+  sizes: 'Sizes',
+  custom: '+ custom',
+  remove: 'Remove',
+  theme: 'Colour scheme',
+  light: 'Light',
+  dark: 'Dark',
+  both: 'Both',
+
+  // Advanced settings
+  advanced: 'Advanced settings',
+  preset: 'Preset',
+  saveAsPreset: 'Save…',
+  presetSaveTitle: 'Save preset',
+  lastPresetHint: 'The last preset cannot be deleted.',
+  dpr: 'Pixel density',
+  wait: 'Extra wait (ms)',
+  mobile: 'Mobile rendering (touch) below 768\u00a0px',
+  hide: 'Also hide (CSS selectors)',
+  cookies: 'Set cookies before loading',
+  storage: 'localStorage key for the colour scheme',
+  out: 'Output folder',
+  pick: 'Choose…',
+  checkUpdates: 'Check for updates',
+  browser: 'Browser',
+  browserBuiltin: 'Built-in',
+  browserOwn: 'Own browser',
+  browserDetected: 'Found: {version}',
+  browserInvalid: 'No browser could be started from this path.',
+
+  // Run
+  go: 'Take screenshots',
+  cancel: 'Cancel',
+  cancelled: 'Cancelled',
+  busy: 'Screenshots are already being taken.',
+  of: 'of',
+  home: 'Home page',
+  openFolder: 'Open folder',
+  done: '{ok} of {total} image done | {ok} of {total} images done',
+  noUrl: 'Enter at least one URL.',
+  invalidUrl: 'Not a valid URL: {url}',
+  noSize: 'Choose at least one size.',
+  noTheme: 'Choose a colour scheme.',
+
+  // First-run browser set-up
+  browserTitle: 'Setting up the browser',
+  browserText: 'Only on first launch. After that it starts right away.',
+  setupError: 'The browser could not be set up.',
+  retry: 'Try again',
+
+  // Library notices
+  readOnlyNotice:
+    'Your collections and presets come from a newer version of Shotix. Changes will not be saved.',
+  recoveryFailedNotice:
+    'Your collections and presets could not be loaded: {error}. Changes will not be saved.',
+  recoveredNotice:
+    'Your saved collections and presets were damaged and have been reset. The old file was kept as {path}.',
+
+  // Update notice
+  updateTitle: 'Version {v} is out',
+  updateText: 'You are on {current}.',
+  updateAction: 'Download',
+  dismiss: 'Dismiss notice',
+
+  // Dialogs
+  close: 'Close',
+}
+
+export type Messages = typeof en
+
+export default en
