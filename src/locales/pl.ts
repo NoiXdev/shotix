@@ -87,6 +87,7 @@ const pl: Messages = {
 
   // Run
   go: 'Zrób zrzuty ekranu',
+  ctrlKey: 'Ctrl',
   cancel: 'Anuluj',
   cancelled: 'Anulowano',
   busy: 'Trwa już wykonywanie zrzutów ekranu.',

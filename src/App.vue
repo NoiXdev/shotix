@@ -153,6 +153,8 @@ const stopCloseHandler = api.onCloseRequested(() =>
   Promise.race([flush(), new Promise<void>((r) => setTimeout(r, CLOSE_SAVE_LIMIT_MS))]),
 )
 
+let unmounted = false
+
 onMounted(async () => {
   if (typeof ResizeObserver !== 'undefined' && main.value) {
     observer = new ResizeObserver(fit)
@@ -160,11 +162,14 @@ onMounted(async () => {
   }
   await load()
   i18n.global.locale.value = detectLanguage(navigator.language, lib.value?.language)
+  // Gone while loading: nothing left to check updates for.
+  if (unmounted) return
   void checkUpdate()
   updateTimer = setInterval(() => void checkUpdate(), UPDATE_INTERVAL_MS)
 })
 
 onBeforeUnmount(() => {
+  unmounted = true
   observer?.disconnect()
   clearTimeout(fitTimer)
   clearInterval(updateTimer)

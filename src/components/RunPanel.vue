@@ -20,10 +20,12 @@ const { t } = useI18n()
 const { state, progress, current, rows, summary, out, message } = props.run
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent)
-const shortcut = isMac ? ['⌘', '↵'] : ['Ctrl', '↵']
+const shortcut = computed(() => (isMac ? ['⌘', '↵'] : [t('ctrlKey'), '↵']))
 
 function onKey(e: KeyboardEvent) {
   if (e.key !== 'Enter' || e.repeat || !(isMac ? e.metaKey : e.ctrlKey)) return
+  // Enter confirms a word being composed, and a dialog owns the keyboard.
+  if (e.isComposing || document.querySelector('[role="dialog"]')) return
   e.preventDefault()
   if (!props.disabled && state.value !== 'running') emit('start')
 }
@@ -36,6 +38,17 @@ function label(shot: ShotInfo) {
   const page = pageName(shot.url) ?? t('home')
   return `${page} · ${shot.width} · ${shot.theme === 'dark' ? t('dark') : t('light')}`
 }
+
+/** A finished or failed run, kept in view until the next one starts. */
+const hasResult = computed(() => summary.value !== null || rows.value.length > 0)
+/** A run that failed after some shots: its error takes the status line. */
+const failedRun = computed(
+  () =>
+    state.value !== 'running' &&
+    summary.value === null &&
+    rows.value.length > 0 &&
+    message.value?.key === 'runFailed',
+)
 
 const result = computed(() => {
   const s = summary.value
@@ -73,16 +86,16 @@ async function act(action: Promise<void>) {
       data-testid="cancel"
       variant="outline"
       class="h-10 w-full text-sm"
-      @click="run.cancel()"
+      @click="act(run.cancel())"
     >
       {{ t('cancel') }}
     </Button>
-    <p v-if="message" role="alert" class="text-xs text-destructive">
+    <p v-if="message && !failedRun" role="alert" class="text-xs text-destructive">
       {{ t(message.key, message.params ?? {}) }}
     </p>
   </div>
 
-  <section v-if="state === 'running' || state === 'done'" class="flex flex-col gap-2.5">
+  <section v-if="state === 'running' || hasResult" class="flex flex-col gap-2.5">
     <div
       data-testid="run-progress"
       role="progressbar"
@@ -104,6 +117,9 @@ async function act(action: Promise<void>) {
             · {{ label(current) }}
           </template>
         </template>
+        <span v-else-if="failedRun && message" role="alert" class="text-destructive">
+          {{ t(message.key, message.params ?? {}) }}
+        </span>
         <span v-else class="font-medium text-foreground">{{ result }}</span>
       </span>
       <button

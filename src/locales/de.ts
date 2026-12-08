@@ -86,6 +86,7 @@ const de: Messages = {
 
   // Run
   go: 'Screenshots machen',
+  ctrlKey: 'Strg',
   cancel: 'Abbrechen',
   cancelled: 'Abgebrochen',
   busy: 'Es werden bereits Screenshots gemacht.',

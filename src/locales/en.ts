@@ -86,6 +86,7 @@ const en = {
 
   // Run
   go: 'Take screenshots',
+  ctrlKey: 'Ctrl',
   cancel: 'Cancel',
   cancelled: 'Cancelled',
   busy: 'Screenshots are already being taken.',

@@ -211,4 +211,81 @@ describe('RunPanel', () => {
     expect(rows).toHaveLength(203)
     expect(rows.filter((r) => r.text().startsWith('✗'))).toHaveLength(3)
   })
+
+  it('a failed cancel shows its error', async () => {
+    const { wrapper, run } = await mountPanel()
+    await startRun(run)
+    vi.mocked(api.cancelShoot).mockRejectedValue('cannot cancel the run')
+    await wrapper.get('[data-testid="cancel"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('cannot cancel the run')
+  })
+
+  it('Ctrl is Strg in German', async () => {
+    onMac(false)
+    i18n.global.locale.value = 'de'
+    const { wrapper } = await mountPanel()
+    expect(
+      wrapper
+        .get('[data-testid="run"]')
+        .findAll('kbd')
+        .map((k) => k.text()),
+    ).toEqual(['Strg', '↵'])
+  })
+
+  it('the shortcut waits while a dialog is open or text is being composed', async () => {
+    onMac(true)
+    const { wrapper } = await mountPanel()
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    document.body.append(dialog)
+    try {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true }))
+      expect(wrapper.emitted('start')).toBeUndefined()
+    } finally {
+      dialog.remove()
+    }
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, isComposing: true }),
+    )
+    expect(wrapper.emitted('start')).toBeUndefined()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true }))
+    expect(wrapper.emitted('start')).toHaveLength(1)
+  })
+
+  it('a run that fails after some shots keeps its rows and says why', async () => {
+    const { wrapper, run } = await mountPanel()
+    let fail!: (e: unknown) => void
+    vi.mocked(api.runShoot).mockReturnValue(new Promise((_, reject) => (fail = reject)))
+    const started = run.start(['https://example.com/'], testSettings())
+    emit({ type: 'start', total: 4, out: '/pics/Shotix' })
+    emit({ type: 'ok', ...shot(1) })
+    fail('cannot start browser /opt/chrome: crashed')
+    await started
+    await nextTick()
+    expect(wrapper.findAll('[data-testid="run-row"]')).toHaveLength(1)
+    const status = wrapper.get('[data-testid="run-status"]')
+    expect(status.text()).toBe(
+      'The screenshots could not be taken: cannot start browser /opt/chrome: crashed',
+    )
+    expect(status.find('.text-destructive').exists()).toBe(true)
+    // Said once, in the status line.
+    expect(wrapper.text().match(/could not be taken/g)).toHaveLength(1)
+  })
+
+  it('a browser set-up after the run keeps the result in view', async () => {
+    const { wrapper, run } = await mountPanel()
+    const finish = await startRun(run)
+    emit({ type: 'ok', ...shot(1, 1) })
+    await finish(summary({ total: 1, done: 1 }))
+    let ready!: (path: string) => void
+    vi.mocked(api.ensureBrowser).mockReturnValue(new Promise((r) => (ready = r)))
+    const setup = run.setup()
+    await nextTick()
+    expect(wrapper.get('[data-testid="run-status"]').text()).toBe('1 of 1 image done')
+    expect(wrapper.find('[data-testid="open-folder"]').exists()).toBe(true)
+    ready('/data/browser/chrome')
+    await setup
+    expect(run.state.value).toBe('done')
+  })
 })

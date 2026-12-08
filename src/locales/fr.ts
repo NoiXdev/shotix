@@ -88,6 +88,7 @@ const fr: Messages = {
 
   // Run
   go: 'Lancer les captures',
+  ctrlKey: 'Ctrl',
   cancel: 'Annuler',
   cancelled: 'Annulé',
   busy: 'Des captures sont déjà en cours.',

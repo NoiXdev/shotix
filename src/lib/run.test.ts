@@ -256,4 +256,30 @@ describe('useRun', () => {
     await flushPromises()
     expect(unlisten).toHaveBeenCalledTimes(1)
   })
+
+  it('a run that fails after some shots keeps its rows', async () => {
+    const run = await create()
+    const pending = pendingRun()
+    const started = run.start(URLS, testSettings())
+    emit({ type: 'ok', ...shot(1) })
+    pending.fail('cannot start browser: crashed')
+    await started
+    expect(run.state.value).toBe('done')
+    expect(run.rows.value).toHaveLength(1)
+    expect(run.summary.value).toBeNull()
+    expect(run.message.value).toEqual({
+      key: 'runFailed',
+      params: { error: 'cannot start browser: crashed' },
+    })
+  })
+
+  it('a set-up after a run returns to the result', async () => {
+    const run = await create()
+    vi.mocked(api.runShoot).mockResolvedValue(summary())
+    await run.start(URLS, testSettings())
+    vi.mocked(api.ensureBrowser).mockResolvedValue('/data/browser/chrome')
+    await run.setup()
+    expect(run.state.value).toBe('done')
+    expect(run.summary.value).toEqual(summary())
+  })
 })

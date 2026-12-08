@@ -220,7 +220,7 @@ export function useRun() {
     }
   }
 
-  /** Stops the run at once; it ends as an aborted summary. */
+  /** Stops the run at once; it ends as an aborted summary. Rejects when the backend cannot. */
   async function cancel(): Promise<void> {
     await api.cancelShoot()
   }
@@ -228,6 +228,8 @@ export function useRun() {
   /** Provides the built-in browser, downloading it if needed. */
   async function setup(): Promise<void> {
     if (state.value === 'running' || state.value === 'setup') return
+    // A finished run stays in view while the browser is set up, and after.
+    const settled = () => (summary.value !== null || rows.value.length > 0 ? 'done' : 'idle')
     state.value = 'setup'
     setupError.value = null
     latest.download = null
@@ -235,12 +237,12 @@ export function useRun() {
     try {
       await api.ensureBrowser()
       builtinReady.value = true
-      state.value = 'idle'
+      state.value = settled()
     } catch (e) {
       const error = String(e)
       // Cancelled only when the app closes: nothing to retry.
       if (isCancelled(error)) {
-        state.value = 'idle'
+        state.value = settled()
       } else {
         state.value = 'setup-error'
         setupError.value = error

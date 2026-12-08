@@ -29,6 +29,7 @@ beforeEach(() => {
 
 afterEach(() => {
   i18n.global.locale.value = 'en'
+  vi.restoreAllMocks()
 })
 
 async function mountApp(result: Partial<LoadResult> = {}) {
@@ -161,7 +162,6 @@ describe('App', () => {
     } finally {
       vi.useRealTimers()
       vi.unstubAllGlobals()
-      vi.restoreAllMocks()
     }
   })
 
@@ -246,10 +246,34 @@ describe('App', () => {
     await flushPromises()
     expect(api.ensureBrowser).not.toHaveBeenCalled()
 
+    let ready!: (path: string) => void
+    vi.mocked(api.ensureBrowser).mockReturnValue(new Promise((r) => (ready = r)))
     finish(testSummary())
     await flushPromises()
     expect(api.ensureBrowser).toHaveBeenCalledTimes(1)
+    // The finished run stays in view while the browser is set up.
+    expect(wrapper.get('[data-testid="run-status"]').text()).toBe('4 of 4 images done')
+    ready('/data/browser/chrome')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="run-status"]').text()).toBe('4 of 4 images done')
     expect(wrapper.get('[data-testid="run"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('no update check after unmounting before the library loaded', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      let loaded!: (r: LoadResult) => void
+      vi.mocked(api.loadLibrary).mockReturnValue(new Promise((r) => (loaded = r)))
+      const wrapper = mountI18n(App)
+      await flushPromises()
+      wrapper.unmount()
+      loaded({ library: testLibrary(), outcome: 'loaded' })
+      await flushPromises()
+      expect(vi.getTimerCount()).toBe(0)
+      expect(api.checkUpdate).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('setup_error_offers_retry', async () => {
@@ -285,7 +309,6 @@ describe('App', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }))
     await flushPromises()
     expect(api.runShoot).toHaveBeenCalledTimes(1)
-    vi.restoreAllMocks()
   })
 
   it('update notice shows and dismiss persists version', async () => {
