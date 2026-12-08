@@ -3,7 +3,9 @@ resolver = "3"
 members = ["crates/*", "src-tauri"]
 
 [workspace.package]
-version = "0.1.0"
+# No version here: each crate states its own, because the release workflow
+# bumps `version = "..."` under each [package] and leaves this table alone.
+# `npm run versions:check` keeps them equal to package.json.
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/NoiXdev/shotix"
