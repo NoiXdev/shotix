@@ -86,12 +86,15 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shotix-${{ matrix.name }}
-          # The bundles, without the unpacked app folders they are made from:
-          # an artifact zip drops symlinks and the executable bit, so use the
-          # DMG, the installer or the packages, not a folder.
+          # The installable files only. The bundle folders also hold what the
+          # bundlers work from (the unpacked .app, package trees, tools,
+          # scripts); an artifact zip drops symlinks and the executable bit,
+          # so none of that would be usable anyway. The DMG holds the .app.
           path: |
-            target/**/bundle/**
-            !target/**/bundle/macos/**
-            !target/**/bundle/appimage/*.AppDir/**
+            target/**/bundle/dmg/*.dmg
+            target/**/bundle/nsis/*-setup.exe
+            target/**/bundle/deb/*.deb
+            target/**/bundle/rpm/*.rpm
+            target/**/bundle/appimage/*.AppImage
           if-no-files-found: error
           retention-days: 14
