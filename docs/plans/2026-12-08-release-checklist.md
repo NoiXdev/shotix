@@ -3,10 +3,12 @@
 What the automated gates cannot verify before the first public release: the
 checks that need a person, another operating system or the first run of the
 release workflow. Each item says how to check it and what to do with the
-result. Work through the three sections in order, and tick an item once it
+result. Work through the sections in order, and tick an item once it
 has been checked on the build that is about to ship.
 
 Collected from the Plan 1, Plan 2 and Plan 3 reviews.
+
+Publication runs in the order of sections 1 → 4.
 
 **Where the test builds come from.** A release dry run builds every platform
 but keeps none of the bundles. For the checks below that need an installer,
@@ -226,11 +228,13 @@ Everything here must be settled before Shotix goes public.
    the tag (the archive job checks this). Optional: teach the shared action
    about `[workspace.package]`, then switch the crates back to
    `version.workspace = true`.
-8. [ ] **User docs against the outcomes.** The user docs on
-   <https://docs.noix.dev/shotix/> (source: `noix-docs`,
-   `src/content/docs/shotix/`) were written before the release. Re-check
-   these claims against what the items above found, and fix the docs where
-   they no longer match:
+8. [ ] **Docs, project page and README against the outcomes.** The user
+   docs on <https://docs.noix.dev/shotix/> (source: `noix-docs`,
+   `src/content/docs/shotix/`), the project page (DE + EN, `noix.dev`,
+   `src/content/projects/{de,en}/shotix.md`) and the `README.md` were written
+   before the release and make the same release-dependent claims. Re-check
+   these against what the items above found, and fix all three where they no
+   longer match:
    - *Collections and presets*: the sentence about the example preset in
      the repository's `examples` folder depends on the decision in
      section 1, step 1 (the example example).
@@ -250,3 +254,57 @@ Everything here must be settled before Shotix goes public.
    - *Install*, *Command line*: where the `shotix` command lives after
      installing the app on Windows and Linux ("next to the app"); state the
      real path once it is known.
+   - *SmartScreen, German*: on a German Windows, the labels read „Weitere
+     Informationen“ and „Trotzdem ausführen“ (the German project page quotes
+     them); check them against the real dialog (step 13).
+   - *Download size*: re-measure the browser download. If "about 130 MB" is no
+     longer right, fix every hit of
+     `grep -rn "130 MB" /Users/noidee/_dev/shotix/README.md /Users/noidee/_dev/noix-docs-shotix/src/content/docs/shotix /Users/noidee/_dev/noix.dev-shotix/src/content/projects`
+     (currently eight places across the docs, both project pages and the README).
+   - *Gatekeeper*: if the DMG ships unsigned, add a Gatekeeper hint to the
+     install page, the project page's install answer (DE + EN) and the README.
+   - *AppImage*: the command is not "next to the app" there, because the
+     command lives inside the AppImage and cannot be called from outside it.
+     Check it; the likely outcome is to point AppImage users to the `.tar.gz`
+     for the command (`command-line.md`, `install.md`, the project page).
+
+## 4. Publish the docs and the website
+
+Both sites link to each other, to the README and to the GitHub release, and
+claim `status: live` and the brew command. Merging early or out of order
+publishes 404s and an install command that fails. Both site repositories
+deploy as Docker images through Portainer.
+
+1. [ ] **Preconditions.** All four hold:
+   - the repository is public (section 1, step 3 done, visibility changed);
+   - the release is published with all its assets (section 2, step 1);
+   - the tap bump is green (section 2, step 3);
+   - item 3.8 is done, so the docs, project page and README match the
+     release.
+2. [ ] **noix-docs, branch `docs/shotix`.** Rebase onto main, open a PR and
+   merge it. Wait for the image build and the Portainer redeploy, then open
+   <https://docs.noix.dev/shotix/> and the three pages the website links to
+   (install, first screenshots, settings reference). noix.dev must not set
+   `docs:` before this is live.
+3. [ ] **noix.dev, branch `feat/shotix`, right after.**
+   - Set `updated:` in `src/content/projects/de/shotix.md` and
+     `en/shotix.md` to the release date.
+   - Write the Logbuch post of kind `launch` (DE + EN, same `slug`, `kind`,
+     `date` and `project: shotix`, dated to the release, each with a
+     `description`), as the site's `CLAUDE.md` asks (rule 4 under "New or
+     changed project").
+   - Rebase onto main, open a PR, merge, and let the image build and the
+     Portainer redeploy finish.
+   - Check `/projekte/shotix`, `/en/projects/shotix` and that `/shotix`
+     redirects (302).
+4. [ ] **Click every cross-link once.** README ↔ docs ↔ website ↔ GitHub
+   releases: the docs' "About Shotix" pill and "Open an issue" link; the
+   website's docs, settings FAQ and releases links; the README's Docs and
+   Website links.
+5. [ ] **Clean up.** Remove both worktrees with
+   `git worktree remove /Users/noidee/_dev/noix-docs-shotix` (run it from
+   `/Users/noidee/_dev/noix-docs`) and
+   `git worktree remove /Users/noidee/_dev/noix.dev-shotix` (from
+   `/Users/noidee/_dev/noix.dev`). Then delete the local branches
+   `docs/shotix` and `feat/shotix` once they are merged.
+

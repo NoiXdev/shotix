@@ -80,7 +80,8 @@ shotix https://example.com --preset my-preset.shotix.json
 Run `shotix --help` for every option. Explicit flags override a collection or
 preset. The exit code is 0 when every shot succeeded. It is 1 when any shot
 failed, the run was cancelled, a runtime error occurred, or no URL was given;
-2 for invalid arguments; 130 after a second Ctrl+C.
+2 for invalid arguments; 130 after a second Ctrl+C; 141 when standard output
+was closed early, for example by `| head`.
 
 Environment variables:
 
@@ -93,7 +94,7 @@ Environment variables:
 ## Documentation
 
 - Docs: <https://docs.noix.dev/shotix/>
-- Website: <https://www.noix.dev/projekte/shotix>
+- Website: <https://www.noix.dev/en/projects/shotix>
 
 ## Contributing
 
