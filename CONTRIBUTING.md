@@ -62,9 +62,29 @@ cargo test --workspace
 The capture tests start a real browser and must not run in parallel, so run
 them with `cargo test --workspace -- --test-threads=1`.
 
-The licence gate (`cargo deny check ...`, `npm run licenses:npm`,
-`npm run notices:check`) arrives with the licence task and will be added to
-this list.
+The licence gate runs in CI as well:
+
+```sh
+cargo deny check licenses advisories bans sources
+npm run licenses:npm
+npm run notices:check
+```
+
+`cargo deny` is installed with `cargo install cargo-deny --locked`.
+
+### Licence policy
+
+Shotix is MIT licensed, so dependencies must carry a permissive licence: MIT,
+Apache-2.0 (also with the LLVM exception), BSD-2-Clause, BSD-3-Clause, ISC, Zlib,
+Unicode-3.0, Unicode-DFS-2016, 0BSD, CC0-1.0, BSL-1.0, MPL-2.0 or
+CDLA-Permissive-2.0. GPL, LGPL, AGPL, SSPL and unlicensed packages are rejected.
+The Rust list lives in `deny.toml`, the npm list in `scripts/npm-licenses.mjs`; an
+exception needs a `[[licenses.exceptions]]` entry with a `# why:` comment. The npm
+gate covers production dependencies only; dev-only tooling is outside it.
+
+`THIRD-PARTY-NOTICES.md` is generated from the Rust dependency graph of the shipped
+binaries and the production npm packages. After changing dependencies, run
+`npm run notices` and commit the result; `npm run notices:check` fails when it is stale.
 
 ## Making a change
 

@@ -13,7 +13,10 @@
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "notices": "node scripts/notices.mjs",
+    "notices:check": "node scripts/notices.mjs --check",
+    "licenses:npm": "node scripts/npm-licenses.mjs"
   },
   "dependencies": {
     "@noix-dev/brix-core": "^1.0.0",
@@ -36,6 +39,7 @@
     "eslint-plugin-vue": "^10.13.0",
     "globals": "^17.15.0",
     "happy-dom": "^21.0.4",
+    "license-checker-rseidelsohn": "^5.0.1",
     "prettier": "^3.10.2",
     "tailwindcss": "^4.3.5",
     "typescript": "~5.8.3",
