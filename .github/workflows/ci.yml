@@ -1,0 +1,223 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# One run per ref. A newer push to a pull request replaces the running check;
+# every commit on main keeps its own result.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  frontend:
+    name: Frontend (lint, format, types, tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npx vue-tsc --noEmit
+      - run: npm test
+
+  rust:
+    name: Rust (fmt, clippy, tests, coverage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        run: rustup toolchain install --profile minimal --component rustfmt,clippy,llvm-tools-preview
+
+      - name: Versions agree
+        # package.json, every crate, Cargo.lock and tauri.conf.json carry the
+        # same version. Dependency-free, so the runner's own Node runs it.
+        run: node scripts/check-versions.mjs
+
+      - name: Install Linux dependencies (Tauri, test browser)
+        # The second line is what chrome-headless-shell links against (its
+        # ELF NEEDED entries), for the app tests that start a real browser.
+        # Names without the t64 suffix resolve on every Ubuntu release.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev libappindicator3-dev \
+            libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libatspi2.0-0 libasound2 libdbus-1-3 libexpat1 libgbm1 libglib2.0-0 libudev1 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 fonts-liberation
+
+      - name: Allow the browser sandbox
+        # Ubuntu 23.10+ blocks unprivileged user namespaces through AppArmor,
+        # which the browser's sandbox needs.
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Read the pinned browser version
+        id: chrome
+        run: |
+          version=$(grep -oP 'pub const CHROME_VERSION: &str = "\K[^"]+' crates/shotix-core/src/browser.rs)
+          [ -n "$version" ] || { echo "::error::no CHROME_VERSION in crates/shotix-core/src/browser.rs" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # After rust-cache on purpose: post steps run in reverse order, so this
+      # cache is saved before rust-cache cleans target/. On a miss the tests
+      # download the browser themselves (the shared test helper).
+      - name: Cache the test browser
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/test-browser
+          key: test-browser-${{ runner.os }}-${{ steps.chrome.outputs.version }}
+
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+      # One thread: the app tests that start a browser assert that no browser
+      # process is left behind, which a parallel test's browser would break.
+      - run: cargo test --workspace --lib --bins -- --test-threads=1
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-llvm-cov
+      - run: cargo llvm-cov -p shotix-core --lib --fail-under-lines 90 --ignore-filename-regex 'engine/'
+
+  capture:
+    name: Capture and CLI tests (real browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        run: rustup toolchain install --profile minimal
+
+      - name: Install the test browser's libraries
+        # What chrome-headless-shell links against (its ELF NEEDED entries).
+        # Names without the t64 suffix resolve on every Ubuntu release.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libatspi2.0-0 libasound2 libdbus-1-3 libexpat1 libgbm1 libglib2.0-0 libudev1 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 fonts-liberation
+
+      - name: Allow the browser sandbox
+        # Ubuntu 23.10+ blocks unprivileged user namespaces through AppArmor,
+        # which the browser's sandbox needs.
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Read the pinned browser version
+        id: chrome
+        run: |
+          version=$(grep -oP 'pub const CHROME_VERSION: &str = "\K[^"]+' crates/shotix-core/src/browser.rs)
+          [ -n "$version" ] || { echo "::error::no CHROME_VERSION in crates/shotix-core/src/browser.rs" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # After rust-cache on purpose: post steps run in reverse order, so this
+      # cache is saved before rust-cache cleans target/.
+      - name: Cache the test browser
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/test-browser
+          key: test-browser-${{ runner.os }}-${{ steps.chrome.outputs.version }}
+
+      # The capture tests download the browser on a cache miss; the CLI tests
+      # after them expect it in place.
+      - run: cargo test -p shotix-core --test capture -- --test-threads=1
+      - run: cargo test -p shotix-cli
+
+  licences:
+    name: Licences and notices
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check
+          command-arguments: licenses advisories bans sources
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run licenses:npm
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        # notices:check reads the crate graph through `cargo metadata`.
+        run: rustup toolchain install --profile minimal
+      - run: npm run notices:check
+
+  commits:
+    name: Conventional commits
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Lint the pull request's commit messages
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: npx commitlint --from "$BASE_SHA" --to "$HEAD_SHA" --verbose
+
+  build:
+    name: App build (${{ matrix.os }})
+    needs: [frontend, rust]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        run: rustup toolchain install --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: npm ci
+      # Builds the command line tool as the app's sidecar first
+      # (beforeBuildCommand runs scripts/build-sidecar.mjs).
+      - run: npx tauri build --debug --no-bundle
+      - name: The sidecar runs and reports the release version
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          expected="shotix $(node -p "require('./package.json').version")"
+          sidecars=(src-tauri/binaries/shotix-*)
+          [ ${#sidecars[@]} -gt 0 ] || { echo "::error::no sidecar in src-tauri/binaries" >&2; exit 1; }
+          for bin in "${sidecars[@]}"; do
+            got=$("$bin" --version)
+            echo "$bin: $got"
+            [ "$got" = "$expected" ] || { echo "::error::$bin reports '$got', expected '$expected'" >&2; exit 1; }
+          done

@@ -60,7 +60,12 @@ cargo test --workspace
 ```
 
 The capture tests start a real browser and must not run in parallel, so run
-them with `cargo test --workspace -- --test-threads=1`.
+them with `cargo test --workspace -- --test-threads=1`. The first run downloads
+that browser into `target/test-browser`.
+
+Each crate states its own `version`, and `npm run versions:check` fails unless
+the crates, `Cargo.lock` and `src-tauri/tauri.conf.json` agree with
+`package.json`. Leave the versions alone: the release workflow sets them all.
 
 The licence gate runs in CI as well:
 
@@ -97,8 +102,9 @@ binaries and the production npm packages. After changing dependencies, run
 ## Commits and pull requests
 
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/)
-  (`feat:`, `fix:`, `docs:`, ...), checked by `commitlint.config.mjs`. The
-  changelog and release notes are built from them.
+  (`feat:`, `fix:`, `docs:`, ...), checked by `commitlint.config.mjs`
+  (`npx commitlint --from origin/main`). The changelog and release notes are
+  built from them.
 - Keep a pull request to one topic. The template asks what changed, why and
   how you checked it.
 

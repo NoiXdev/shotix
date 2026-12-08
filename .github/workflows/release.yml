@@ -1,0 +1,224 @@
+name: Release
+run-name: Release ${{ inputs.bump }}${{ inputs.prerelease_id != '' && format(' ({0})', inputs.prerelease_id) || '' }}${{ inputs.dry_run && ' [dry run]' || '' }}
+
+# Dispatch-driven release. Run it from the Actions tab and pick a bump. The
+# shared workflow (NoiXdev/github-workflows) computes the version, sets it in
+# package.json, tauri.conf.json, every crate and Cargo.lock, writes the
+# changelog, commits and tags on main, creates the GitHub release, builds and
+# uploads the app for macOS (universal), Windows and Linux, and announces it.
+# This workflow adds the command line archives and the Homebrew cask bump.
+#
+# The shared workflow signs and notarizes macOS when the Apple secrets reach it
+# (secrets: inherit); without them the macOS build is unsigned. Windows is not
+# code-signed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump'
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+        default: patch
+      prerelease_id:
+        description: 'Prerelease identifier (alpha, beta, rc). Empty for a final release; empty after a prerelease promotes it.'
+        type: string
+        default: ''
+      dry_run:
+        description: 'Build everything but skip commit, tag, release and uploads'
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # First-party reusable workflow; it uses its own actions at @main as well.
+    uses: NoiXdev/github-workflows/.github/workflows/create_tauri_changelog_version_release.yaml@main
+    secrets: inherit
+    with:
+      bump: ${{ inputs.bump }}
+      prerelease_id: ${{ inputs.prerelease_id }}
+      dry_run: ${{ inputs.dry_run }}
+      platforms: macos,windows,linux
+      product_name: Shotix
+      rust_workspace: .
+      cargo_lock: Cargo.lock
+      tauri_dir: src-tauri
+      extra_crates: crates/shotix-core,crates/shotix-cli
+      # The shared default is 22; Shotix needs Node 24 (package.json engines).
+      node_version: '24'
+
+  cli-archives:
+    name: CLI archive (${{ matrix.target }})
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            exe: shotix
+            format: tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            exe: shotix.exe
+            format: zip
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The released source. A dry run pushes no tag, so it builds the
+          # dispatched commit instead.
+          ref: ${{ inputs.dry_run && github.sha || needs.release.outputs.tag }}
+
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        run: rustup toolchain install --profile minimal --target ${{ matrix.target }}
+
+      - run: cargo build -p shotix-cli --release --target ${{ matrix.target }}
+
+      - name: Package
+        id: package
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+          TARGET: ${{ matrix.target }}
+          EXE: ${{ matrix.exe }}
+          FORMAT: ${{ matrix.format }}
+        run: |
+          set -euo pipefail
+          archive="shotix-cli-${TAG#v}-${TARGET}.${FORMAT}"
+          stage=$(mktemp -d)
+          cp "target/$TARGET/release/$EXE" LICENSE THIRD-PARTY-NOTICES.md "$stage/"
+          files=("$EXE" LICENSE THIRD-PARTY-NOTICES.md)
+          if [ "$FORMAT" = zip ]; then
+            (cd "$stage" && python -m zipfile -c "$GITHUB_WORKSPACE/$archive" "${files[@]}")
+            contents=$(python -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$archive" | tr -d '\r')
+          else
+            tar -czf "$archive" -C "$stage" "${files[@]}"
+            contents=$(tar -tzf "$archive")
+          fi
+          echo "$archive:"
+          while IFS= read -r entry; do echo "  $entry"; done <<< "$contents"
+          # The command line tool only: never the desktop app.
+          if grep -q 'shotix-app' <<< "$contents"; then
+            echo "::error::$archive contains the desktop app (shotix-app)" >&2
+            exit 1
+          fi
+          for want in "${files[@]}"; do
+            grep -qx "$want" <<< "$contents" || { echo "::error::$archive lacks $want" >&2; exit 1; }
+          done
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to the release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+        run: gh release upload "$TAG" "$ARCHIVE" --clobber --repo "$GITHUB_REPOSITORY"
+
+  # Point the Homebrew tap at this release. Final releases only: Homebrew has no
+  # concept of a prerelease, so whatever lands in the tap is what `brew upgrade`
+  # hands every user. A missing checksum means no DMG was built.
+  homebrew:
+    name: Bump the Homebrew cask
+    needs: release
+    if: ${{ !inputs.dry_run && needs.release.outputs.is-prerelease == 'false' && needs.release.outputs.dmg-sha256 != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check that the bump can and should run
+        # Without the tap token (a fork, or before the organisation secrets
+        # reach this repository) there is nothing to dispatch with. Without the
+        # Apple certificate the DMG is unsigned, and an unsigned app must not
+        # reach `brew install`. Either way the release itself stands: skip
+        # with a warning instead of failing.
+        id: gate
+        env:
+          HAS_TAP_TOKEN: ${{ secrets.TAP_TOKEN != '' }}
+          HAS_SIGNING: ${{ secrets.MACOS_CERTIFICATE != '' }}
+        run: |
+          if [ "$HAS_TAP_TOKEN" != true ]; then
+            echo "::warning::TAP_TOKEN is not available; the Homebrew cask was not bumped."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ "$HAS_SIGNING" != true ]; then
+            echo "::warning::The macOS build is unsigned (no Apple certificate); the Homebrew cask was not bumped."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check that the cask exists
+        # The bump workflow edits an existing cask; it cannot create one. The
+        # first cask is added by hand, so a missing file is expected once and
+        # must not turn the release red. Any other error is a real failure.
+        id: cask
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.TAP_TOKEN }}
+        run: |
+          set -uo pipefail
+          if out=$(gh api repos/NoiXdev/homebrew-tap/contents/Casks/shotix.rb 2>&1); then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif grep -q 'HTTP 404' <<< "$out"; then
+            echo "::notice::Casks/shotix.rb does not exist in NoiXdev/homebrew-tap yet. The first cask is added by hand; later releases bump it automatically."
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::could not check the tap for Casks/shotix.rb: $out" >&2
+            exit 1
+          fi
+
+      - name: Dispatch the bump
+        if: steps.cask.outputs.exists == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.TAP_TOKEN }}
+          TAG: ${{ needs.release.outputs.tag }}
+          SHA: ${{ needs.release.outputs.dmg-sha256 }}
+        run: |
+          set -uo pipefail
+          for attempt in 1 2 3; do
+            if gh workflow run bump.yml --repo NoiXdev/homebrew-tap \
+              -f kind=cask \
+              -f name=shotix \
+              -f version="${TAG#v}" \
+              -f sha256="$SHA"; then
+              echo "Dispatched on attempt $attempt."
+              exit 0
+            fi
+            echo "Dispatch attempt $attempt failed."
+            sleep 10
+          done
+          exit 1
+
+      # This job runs after the release is already public. A silent failure
+      # here leaves the tap on the previous version while the release page
+      # advertises this one, so say exactly what to run by hand.
+      - name: Explain how to finish the bump by hand
+        if: failure()
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+          SHA: ${{ needs.release.outputs.dmg-sha256 }}
+        run: |
+          echo "::error::The Homebrew cask was NOT bumped, but ${TAG} is already published."
+          echo "::error::Until this is run, 'brew install --cask shotix' installs the previous version."
+          echo "Run it by hand with a token that may dispatch workflows in the tap:"
+          echo ""
+          echo "  gh workflow run bump.yml --repo NoiXdev/homebrew-tap \\"
+          echo "    -f kind=cask -f name=shotix \\"
+          echo "    -f version=${TAG#v} -f sha256=${SHA}"
+          echo ""
+          echo "A 403 here means TAP_TOKEN cannot dispatch in NoiXdev/homebrew-tap."
+          echo "See SETUP.md in that repository for what the token needs."

@@ -10,6 +10,7 @@ Full-page website screenshots at several sizes, light and dark. A Tauri 2 app
 - `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`
 - `cargo test --workspace` (capture tests: `-- --test-threads=1`)
 - `cargo run -q -p shotix-cli -- --help`
+- `npm run versions:check`, `npm run licenses:npm`, `npm run notices:check`
 
 Toolchain: Rust 1.99 (`rust-toolchain.toml`), Node 24.
 
@@ -23,5 +24,7 @@ Toolchain: Rust 1.99 (`rust-toolchain.toml`), Node 24.
 - **Public-text rule**: `README.md`, issue templates and website copy name no
   tech stack. Say "browser engine". `CONTRIBUTING.md`, specs and plans may.
 - **i18n key parity**: `en`, `de`, `fr` and `pl` carry identical keys.
+- **One version everywhere**: each crate states its own `version` (the shared
+  release workflow bumps only `[package]` versions), equal to `package.json`.
 - Code, comments, commits and docs in English; conventional commits.
 - Local only until asked: no pushes, no repository creation.
