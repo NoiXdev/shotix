@@ -112,26 +112,47 @@ pub async fn save_library(state: State<'_, AppState>, library: Library) -> Resul
         .map_err(|e| format!("cannot save the library: {e}"))
 }
 
-/// Sends download progress as events, at most every `PROGRESS_INTERVAL`
-/// (always the last one).
-fn progress_events<R: Runtime>(app: &AppHandle<R>) -> impl Fn(Progress) + Send + Sync + '_ {
-    let last = Mutex::new(None::<Instant>);
-    move |p: Progress| {
-        let mut last = last
+/// Turns download progress into `browser-download` events: at most one every
+/// `PROGRESS_INTERVAL`, and the last progress always (see `finish`).
+struct ProgressEvents<F: Fn(Progress)> {
+    send: F,
+    /// When an event was last sent, and the progress not sent since.
+    state: Mutex<(Option<Instant>, Option<Progress>)>,
+}
+
+impl<F: Fn(Progress)> ProgressEvents<F> {
+    fn new(send: F) -> Self {
+        ProgressEvents {
+            send,
+            state: Mutex::new((None, None)),
+        }
+    }
+
+    fn on(&self, p: Progress) {
+        let mut state = self
+            .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let done = p.total.is_some_and(|t| p.received >= t);
-        if !done && last.is_some_and(|t| t.elapsed() < PROGRESS_INTERVAL) {
+        if !done && state.0.is_some_and(|t| t.elapsed() < PROGRESS_INTERVAL) {
+            state.1 = Some(p);
             return;
         }
-        *last = Some(Instant::now());
-        emit(
-            app,
-            &Event::BrowserDownload {
-                received: p.received,
-                total: p.total,
-            },
-        );
+        *state = (Some(Instant::now()), None);
+        (self.send)(p);
+    }
+
+    /// Sends the last progress if it was held back.
+    fn finish(&self) {
+        let held = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .1
+            .take();
+        if let Some(p) = held {
+            (self.send)(p);
+        }
     }
 }
 
@@ -147,13 +168,24 @@ async fn resolve_browser<R: Runtime>(
     if let Some(path) = state.configured_browser().filter(|p| p.is_file()) {
         return Ok(path);
     }
-    browser::ensure_builtin(
+    let events = ProgressEvents::new(|p: Progress| {
+        emit(
+            app,
+            &Event::BrowserDownload {
+                received: p.received,
+                total: p.total,
+            },
+        )
+    });
+    let result = browser::ensure_builtin(
         state.browser_root(),
         &state.download_base,
-        progress_events(app),
+        |p| events.on(p),
         cancel,
     )
-    .await
+    .await;
+    events.finish();
+    result
 }
 
 fn provide_error(e: BrowserError) -> String {
@@ -784,6 +816,36 @@ mod tests {
             run_error.contains(&format!("cannot start browser {}", builtin.display())),
             "{run_error}"
         );
+    }
+
+    #[test]
+    fn download_progress_is_throttled_but_the_last_is_always_sent() {
+        let sent = Mutex::new(Vec::new());
+        let events = ProgressEvents::new(|p: Progress| sent.lock().unwrap().push(p.received));
+        let unknown = |received| Progress {
+            received,
+            total: None,
+        };
+        for received in 1..=5 {
+            events.on(unknown(received));
+        }
+        assert_eq!(*sent.lock().unwrap(), [1], "throttled");
+        events.finish();
+        assert_eq!(
+            *sent.lock().unwrap(),
+            [1, 5],
+            "the last one without a total"
+        );
+        events.finish();
+        assert_eq!(*sent.lock().unwrap(), [1, 5], "never twice");
+
+        // With a known total, the last one goes out at once.
+        events.on(Progress {
+            received: 9,
+            total: Some(9),
+        });
+        events.finish();
+        assert_eq!(*sent.lock().unwrap(), [1, 5, 9]);
     }
 
     /// A download that sends a few bytes, then stalls.
