@@ -30,3 +30,5 @@ chromiumoxide = "0.9"
 base64 = "0.22"
 # PNG decoding for capture tests only.
 image = { version = "0.25", default-features = false, features = ["png"] }
+clap = { version = "4", features = ["derive"] }
+assert_cmd = "2"
