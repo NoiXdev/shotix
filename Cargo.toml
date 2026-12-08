@@ -10,3 +10,8 @@ repository = "https://github.com/NoiXdev/shotix"
 
 [workspace.dependencies]
 shotix-core = { path = "crates/shotix-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+thiserror = "2"
+tempfile = "3"

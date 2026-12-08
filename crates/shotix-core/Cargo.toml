@@ -9,3 +9,10 @@ repository.workspace = true
 name = "shotix_core"
 
 [dependencies]
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

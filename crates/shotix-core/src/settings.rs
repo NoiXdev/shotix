@@ -1,0 +1,195 @@
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum SettingsError {
+    #[error("invalid size `{0}` (expected WIDTHxHEIGHT, both greater than 0)")]
+    InvalidSize(String),
+    #[error("invalid cookie `{0}` (expected name=value)")]
+    InvalidCookie(String),
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    Light,
+    Dark,
+}
+
+impl Theme {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Theme::Light => "light",
+            Theme::Dark => "dark",
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Viewport {
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Cookie {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub sizes: Vec<String>,
+    pub themes: Vec<Theme>,
+    pub dpr: f64,
+    pub mobile: bool,
+    pub hide: Vec<String>,
+    pub cookies: Vec<Cookie>,
+    pub storage_theme_key: Option<String>,
+    pub wait: u64,
+    pub timeout: u64,
+    pub out: PathBuf,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            sizes: vec!["1520x949".into(), "390x774".into()],
+            themes: vec![Theme::Light],
+            dpr: 1.0,
+            mobile: false,
+            hide: Vec::new(),
+            cookies: Vec::new(),
+            storage_theme_key: None,
+            wait: 0,
+            timeout: 60_000,
+            out: PathBuf::from("./shots"),
+        }
+    }
+}
+
+impl Settings {
+    pub fn gui_default(pictures_dir: &Path) -> Settings {
+        Settings {
+            themes: vec![Theme::Light, Theme::Dark],
+            mobile: true,
+            out: pictures_dir.join("Shotix"),
+            ..Settings::default()
+        }
+    }
+
+    pub fn viewports(&self) -> Result<Vec<Viewport>, SettingsError> {
+        self.sizes.iter().map(|s| parse_size(s)).collect()
+    }
+}
+
+pub fn parse_size(s: &str) -> Result<Viewport, SettingsError> {
+    let err = || SettingsError::InvalidSize(s.to_string());
+    let (w, h) = s.split_once(['x', 'X', '×', '*']).ok_or_else(err)?;
+    let width: u32 = w.trim().parse().map_err(|_| err())?;
+    let height: u32 = h.trim().parse().map_err(|_| err())?;
+    if width == 0 || height == 0 {
+        return Err(err());
+    }
+    Ok(Viewport { width, height })
+}
+
+pub fn parse_cookie(s: &str) -> Result<Cookie, SettingsError> {
+    let err = || SettingsError::InvalidCookie(s.to_string());
+    let (name, value) = s.split_once('=').ok_or_else(err)?;
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(err());
+    }
+    Ok(Cookie {
+        name: name.to_string(),
+        value: value.trim().to_string(),
+    })
+}
+
+pub fn parse_cookie_list(s: &str) -> Result<Vec<Cookie>, SettingsError> {
+    s.split([';', '\n', '\r'])
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(parse_cookie)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_size_variants() {
+        assert_eq!(
+            parse_size("1520x949").unwrap(),
+            Viewport {
+                width: 1520,
+                height: 949
+            }
+        );
+        assert_eq!(
+            parse_size(" 390 × 774 ").unwrap(),
+            Viewport {
+                width: 390,
+                height: 774
+            }
+        );
+        assert_eq!(
+            parse_size("1280*800").unwrap(),
+            Viewport {
+                width: 1280,
+                height: 800
+            }
+        );
+        assert_eq!(
+            parse_size("1280X800").unwrap(),
+            Viewport {
+                width: 1280,
+                height: 800
+            }
+        );
+        assert!(parse_size("0x900").is_err());
+        assert!(parse_size("wide").is_err());
+    }
+
+    #[test]
+    fn cookie_parsing() {
+        assert_eq!(
+            parse_cookie("intro_seen=1").unwrap(),
+            Cookie {
+                name: "intro_seen".into(),
+                value: "1".into()
+            }
+        );
+        assert_eq!(parse_cookie("t=a=b").unwrap().value, "a=b");
+        assert_eq!(parse_cookie_list("a=1; b=2\nc=3").unwrap().len(), 3);
+        assert!(parse_cookie("novalue").is_err());
+    }
+
+    #[test]
+    fn settings_json_round_trip_uses_camel_case() {
+        let s = Settings {
+            storage_theme_key: Some("site-theme".into()),
+            ..Settings::default()
+        };
+        let v = serde_json::to_value(&s).unwrap();
+        assert_eq!(v["storageThemeKey"], "site-theme");
+        assert_eq!(v["themes"][0], "light");
+        assert_eq!(
+            serde_json::from_value::<Settings>(serde_json::json!({})).unwrap(),
+            Settings::default()
+        );
+    }
+
+    #[test]
+    fn gui_default_and_viewports() {
+        let s = Settings::gui_default(Path::new("/p"));
+        assert_eq!(s.themes, [Theme::Light, Theme::Dark]);
+        assert!(s.mobile);
+        assert_eq!(s.out, Path::new("/p/Shotix"));
+        assert_eq!(s.viewports().unwrap().len(), 2);
+    }
+}
