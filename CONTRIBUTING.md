@@ -47,21 +47,43 @@ real ones.
 
 ## Gates
 
-Run these before you open a pull request:
+CI (`.github/workflows/ci.yml`) runs these; run them before you open a pull
+request:
 
 ```sh
-npm test
-npx vue-tsc --noEmit
+# Front end
 npm run lint
 npm run format:check
-cargo fmt --check
+npx vue-tsc --noEmit
+npm test
+
+# Rust
+npm run versions:check
+cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo test --workspace --lib --bins -- --test-threads=1
+cargo llvm-cov -p shotix-core --lib --fail-under-lines 90 --ignore-filename-regex 'engine/'
+
+# Capture and command line tests
+cargo test -p shotix-core --test capture -- --test-threads=1
+cargo test -p shotix-cli
 ```
 
-The capture tests start a real browser and must not run in parallel, so run
-them with `cargo test --workspace -- --test-threads=1`. The first run downloads
-that browser into `target/test-browser`.
+Some tests start a real browser and assert that none is left behind, which a
+parallel test's browser would break, so those runs use one thread. The first
+run downloads that browser (the pinned `chrome-headless-shell`) into
+`target/test-browser`; set `SHOTIX_TEST_CHROME` to use another one. The
+capture tests download it if it is missing; the command line tests after them
+expect it in place.
+
+The coverage gate needs `cargo install cargo-llvm-cov --locked` and the
+`llvm-tools-preview` component (`rustup component add llvm-tools-preview`). It
+holds the core library, apart from the browser-driving `engine/` module that
+the capture tests cover, to 90 % of lines.
+
+On macOS and Windows, CI also builds the app (`npx tauri build --debug
+--no-bundle`), runs clippy there, the app's unit tests and, on macOS, the menu
+test (`cargo test -p shotix-app --test menu`).
 
 Each crate states its own `version`, and `npm run versions:check` fails unless
 the crates, `Cargo.lock` and `src-tauri/tauri.conf.json` agree with
