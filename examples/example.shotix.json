@@ -1,0 +1,1 @@
+{"schema":1,"kind":"preset","name":"Example sites","settings":{"cookies":[{"name":"intro_seen","value":"1"}],"storageThemeKey":"site-theme","hide":["[x-data=\"toTop\"]"],"themes":["light","dark"],"mobile":true}}
