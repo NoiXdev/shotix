@@ -1,4 +1,5 @@
-// The full-page capture briefly resizes the viewport and resets inner scrollers (endless sliders).
+// Defensive: puts inner scrollers (endless sliders) back if a resize resets them.
+// The full-page capture itself clips beyond the viewport and does not resize it.
 (async (args) => {
     const root = document.scrollingElement;
     const saved = Array.from(document.querySelectorAll('*'))

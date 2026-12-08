@@ -16,7 +16,8 @@ use chromiumoxide::cdp::browser_protocol::network::{
 };
 use chromiumoxide::cdp::browser_protocol::page::{
     AddScriptToEvaluateOnNewDocumentParams, CaptureScreenshotFormat, CaptureScreenshotParams,
-    NavigateParams, Viewport as Clip,
+    EventJavascriptDialogOpening, HandleJavaScriptDialogParams, NavigateParams, SetBypassCspParams,
+    Viewport as Clip,
 };
 use chromiumoxide::cdp::browser_protocol::target::{CloseTargetParams, CreateTargetParams};
 use chromiumoxide::cdp::js_protocol::runtime::EvaluateParams;
@@ -25,7 +26,9 @@ use chromiumoxide::{Browser, Page};
 use futures_util::{FutureExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::task::JoinHandle;
 use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use super::network_idle::NetworkIdle;
@@ -51,6 +54,8 @@ pub(crate) const SCROLL_CAP_PX: u64 = 50_000;
 const NETWORK_QUIET: Duration = Duration::from_millis(500);
 const NETWORK_IDLE_MAX: Duration = Duration::from_secs(15);
 const SETTLE_DELAY_MS: u64 = 800;
+/// Upper bound for closing a shot's page.
+const PAGE_CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Everything a shot needs besides its URL; shared by the shots of one context.
 pub(crate) struct ShotSetup<'a> {
@@ -69,6 +74,9 @@ pub(crate) struct ShotSetup<'a> {
 
 /// Captures `url` into `file`. `warn` receives non-fatal findings (HTTP status).
 /// The error is a one-line message for the user.
+///
+/// Returns `None` when `cancel` fired first: the shot is aborted wherever it
+/// was, and its page is closed.
 pub(crate) async fn capture(
     browser: &Browser,
     context: &BrowserContextId,
@@ -76,17 +84,32 @@ pub(crate) async fn capture(
     file: &Path,
     setup: &ShotSetup<'_>,
     warn: impl FnMut(String),
-) -> Result<(), String> {
-    let params = CreateTargetParams::builder()
+    cancel: &CancellationToken,
+) -> Option<Result<(), String>> {
+    let params = match CreateTargetParams::builder()
         .url("about:blank")
         .browser_context_id(context.clone())
-        .build()?;
-    let page = browser.new_page(params).await.map_err(message)?;
-    let result = run(&page, url, file, setup, warn).await;
+        .build()
+    {
+        Ok(params) => params,
+        Err(e) => return Some(Err(e)),
+    };
+    let page = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => return None,
+        page = browser.new_page(params) => match page {
+            Ok(page) => page,
+            Err(e) => return Some(Err(message(e))),
+        },
+    };
+    let result = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => None,
+        result = run(&page, url, file, setup, warn) => Some(result),
+    };
     // Target.closeTarget skips beforeunload handlers, like Playwright's page.close().
-    let _ = browser
-        .execute(CloseTargetParams::new(page.target_id().clone()))
-        .await;
+    let close = browser.execute(CloseTargetParams::new(page.target_id().clone()));
+    let _ = tokio::time::timeout(PAGE_CLOSE_TIMEOUT, close).await;
     result
 }
 
@@ -97,6 +120,7 @@ async fn run(
     setup: &ShotSetup<'_>,
     mut warn: impl FnMut(String),
 ) -> Result<(), String> {
+    let _dialogs = DialogDismisser::watch(page).await.map_err(message)?;
     let network = NetworkIdle::watch(page).await.map_err(message)?;
     prepare(page, setup).await.map_err(message)?;
 
@@ -138,8 +162,38 @@ async fn run(
         .map_err(|e| format!("cannot write {}: {e}", file.display()))
 }
 
-/// Viewport, touch, media features, cookies and the theme storage script.
+/// Dismisses every JavaScript dialog (`alert`, `confirm`, `prompt`,
+/// `beforeunload`) as Playwright does without a dialog listener. An open dialog
+/// would block the page until the navigation times out.
+struct DialogDismisser {
+    task: JoinHandle<()>,
+}
+
+impl DialogDismisser {
+    async fn watch(page: &Page) -> chromiumoxide::Result<Self> {
+        let mut dialogs = page
+            .event_listener::<EventJavascriptDialogOpening>()
+            .await?;
+        let page = page.clone();
+        let task = tokio::spawn(async move {
+            while dialogs.next().await.is_some() {
+                let _ = page.execute(HandleJavaScriptDialogParams::new(false)).await;
+            }
+        });
+        Ok(DialogDismisser { task })
+    }
+}
+
+impl Drop for DialogDismisser {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+/// CSP bypass, viewport, touch, media features, cookies and the theme storage script.
 async fn prepare(page: &Page, setup: &ShotSetup<'_>) -> Result<(), CdpError> {
+    // A strict `style-src` would block the injected hiding styles, silently.
+    page.execute(SetBypassCspParams::new(true)).await?;
     set_viewport(page, setup).await?;
     if setup.mobile {
         enable_touch(page).await?;

@@ -43,6 +43,7 @@ impl InFlight {
         }
     }
 
+    /// Every end counts as activity; it may precede its start.
     pub(crate) fn ended(&mut self, id: &str, now: Instant) {
         self.requests.remove(id);
         self.ended.insert(id.to_string());

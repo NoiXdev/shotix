@@ -28,10 +28,30 @@ async fn fixture(UrlPath(name): UrlPath<String>) -> Response {
     if name.contains(['/', '\\']) || name.starts_with('.') {
         return StatusCode::NOT_FOUND.into_response();
     }
+    let content_type = if name.ends_with(".css") {
+        "text/css; charset=utf-8"
+    } else {
+        "text/html; charset=utf-8"
+    };
     match tokio::fs::read(fixtures_dir().join(&name)).await {
-        Ok(body) => ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], body).into_response(),
+        Ok(body) => ([(header::CONTENT_TYPE, content_type)], body).into_response(),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
+}
+
+/// `csp.html` under a strict policy that blocks inline styles.
+async fn csp() -> Response {
+    let mut response = fixture(UrlPath("csp.html".into())).await;
+    response.headers_mut().insert(
+        header::CONTENT_SECURITY_POLICY,
+        header::HeaderValue::from_static("style-src 'self'"),
+    );
+    response
+}
+
+/// Never responds: a page that never finishes loading.
+async fn hang() -> Html<String> {
+    std::future::pending().await
 }
 
 async fn cookie_check(headers: HeaderMap) -> Html<String> {
@@ -80,6 +100,8 @@ pub async fn serve() -> Url {
         .route("/slow", get(slow))
         .route("/missing", get(missing))
         .route("/infinite", get(infinite))
+        .route("/csp", get(csp))
+        .route("/hang", get(hang))
         .route("/img/red.png", get(red_png))
         .route("/{name}", get(fixture));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

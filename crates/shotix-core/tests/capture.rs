@@ -239,6 +239,40 @@ async fn invalid_selector_does_not_disable_others() {
 }
 
 #[tokio::test]
+async fn strict_csp_does_not_disable_hiding() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = shot(
+        "csp",
+        Settings {
+            hide: vec![".promo".into()],
+            ..settings(dir.path())
+        },
+    )
+    .await;
+    let file = r.file();
+    assert_ne!(support::pixel(&file, 10, 10), RED, "built-in banner hiding");
+    assert_eq!(
+        support::pixel(&file, 10, 350),
+        WHITE,
+        "user selector .promo"
+    );
+}
+
+#[tokio::test]
+async fn alert_on_load_is_dismissed() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = shot(
+        "alert.html",
+        Settings {
+            timeout: 8000,
+            ..settings(dir.path())
+        },
+    )
+    .await;
+    assert_eq!(support::pixel(&r.file(), 10, 10), GREEN);
+}
+
+#[tokio::test]
 async fn scroller_keeps_position() {
     let dir = tempfile::tempdir().unwrap();
     let r = shot("scroller.html", settings(dir.path())).await;
@@ -357,7 +391,7 @@ async fn timeout_errors_and_continues() {
 }
 
 #[tokio::test]
-async fn cancel_stops_after_current_shot() {
+async fn cancel_after_a_shot_stops_the_run() {
     let dir = tempfile::tempdir().unwrap();
     let site = support::serve().await;
     let browser = support::browser().await;
@@ -378,6 +412,63 @@ async fn cancel_stops_after_current_shot() {
     assert!(s.aborted);
     assert_eq!((s.total, s.done, s.failed), (4, 1, 0));
     assert_eq!(r.files().len(), 1);
+}
+
+#[tokio::test]
+async fn cancel_aborts_a_shot_in_progress() {
+    // A page that never finishes loading, without a navigation timeout: only the
+    // abort can end the shot.
+    let dir = tempfile::tempdir().unwrap();
+    let site = support::serve().await;
+    let browser = support::browser().await;
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let cancelled_at = Arc::new(Mutex::new(None::<Instant>));
+    let cancel = CancellationToken::new();
+    let (sink, token, at) = (events.clone(), cancel.clone(), cancelled_at.clone());
+    let summary = tokio::time::timeout(
+        Duration::from_secs(60),
+        shoot(
+            Job {
+                urls: vec![site.join("hang").unwrap(), site.join("basic.html").unwrap()],
+                settings: Settings {
+                    timeout: 0,
+                    ..settings(dir.path())
+                },
+            },
+            &browser,
+            move |event| {
+                if matches!(event, Event::Shot(_)) && at.lock().unwrap().is_none() {
+                    let (token, at) = (token.clone(), at.clone());
+                    *at.lock().unwrap() = Some(Instant::now() + Duration::from_secs(1));
+                    tokio::spawn(async move {
+                        tokio::time::sleep(Duration::from_secs(1)).await;
+                        *at.lock().unwrap() = Some(Instant::now());
+                        token.cancel();
+                    });
+                }
+                sink.lock().unwrap().push(event);
+            },
+            cancel,
+        ),
+    )
+    .await
+    .expect("an aborted run must end")
+    .expect("run failed");
+    let since_cancel = cancelled_at.lock().unwrap().unwrap().elapsed();
+    assert!(
+        since_cancel < Duration::from_secs(5),
+        "shoot returned {since_cancel:?} after the cancel"
+    );
+    let events = events.lock().unwrap();
+    assert!(summary.aborted);
+    assert_eq!((summary.total, summary.done, summary.failed), (2, 0, 0));
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::Ok(_) | Event::Error { .. })),
+        "events: {events:#?}"
+    );
+    assert_eq!(events.last(), Some(&Event::End(summary)));
 }
 
 #[tokio::test]

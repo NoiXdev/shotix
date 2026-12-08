@@ -53,7 +53,11 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Captures `job` with the browser at `browser`, reporting progress to `on_event`.
 ///
 /// Returns `Err` (after an `Event::Fatal`) only when the output folder cannot be
-/// created or the browser does not start. Cancelling stops after the current shot.
+/// created or the browser does not start.
+///
+/// Cancelling is a hard abort: the shot in progress is stopped wherever it is
+/// and its page closed. It counts neither as done nor as failed. The run then
+/// ends with `Event::End` whose summary has `aborted: true`.
 pub async fn shoot(
     job: Job,
     browser: &Path,
@@ -83,17 +87,18 @@ pub async fn shoot(
         aborted: false,
     };
 
-    if total > 0 {
-        let navigation_timeout = navigation_timeout(settings.timeout);
-        let session = Session::launch(browser, command_timeout(navigation_timeout))
-            .await
-            .map_err(|message| {
-                fatal(EngineError::Browser {
-                    path: browser.to_path_buf(),
-                    message,
-                })
-            })?;
-
+    let navigation_timeout = navigation_timeout(settings.timeout);
+    if total > 0
+        && let Some(session) =
+            Session::launch_unless_cancelled(browser, command_timeout(navigation_timeout), &cancel)
+                .await
+                .map_err(|message| {
+                    fatal(EngineError::Browser {
+                        path: browser.to_path_buf(),
+                        message,
+                    })
+                })?
+    {
         let cookies = cookie_params(&settings.cookies, &urls);
         let hide_rules = hide_rules(&settings.hide);
         let mut namer = FileNamer::default();
@@ -148,11 +153,14 @@ pub async fn shoot(
                                         message,
                                     })
                                 },
+                                &cancel,
                             )
                             .await
                         }
-                        Err(message) => Err(message.clone()),
+                        Err(message) => Some(Err(message.clone())),
                     };
+                    // Aborted: neither done nor failed.
+                    let Some(result) = result else { break };
                     summary.done += 1;
                     shot.done = summary.done;
                     match result {
@@ -165,7 +173,8 @@ pub async fn shoot(
                 }
 
                 if let Ok(id) = context {
-                    let _ = session.browser.dispose_browser_context(id).await;
+                    let dispose = session.browser.dispose_browser_context(id);
+                    let _ = tokio::time::timeout(CLOSE_TIMEOUT, dispose).await;
                 }
             }
         }
@@ -264,11 +273,27 @@ impl Session {
         })
     }
 
+    /// Launches the browser; `None` when `cancel` fires first (the half-started
+    /// browser is killed on drop).
+    async fn launch_unless_cancelled(
+        path: &Path,
+        request_timeout: Duration,
+        cancel: &CancellationToken,
+    ) -> Result<Option<Session>, String> {
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => Ok(None),
+            session = Session::launch(path, request_timeout) => session.map(Some),
+        }
+    }
+
     async fn close(mut self) {
-        let closed = self.browser.close().await.is_ok()
-            && tokio::time::timeout(CLOSE_TIMEOUT, self.browser.wait())
-                .await
-                .is_ok();
+        let browser = &mut self.browser;
+        let closed = tokio::time::timeout(CLOSE_TIMEOUT, async {
+            browser.close().await.is_ok() && browser.wait().await.is_ok()
+        })
+        .await
+        .unwrap_or(false);
         if !closed {
             let _ = self.browser.kill().await;
         }
