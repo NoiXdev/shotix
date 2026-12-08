@@ -144,6 +144,11 @@ export function setMenuLabels(labels: MenuLabels): Promise<void> {
   return invoke('set_menu_labels', { labels })
 }
 
+/** The system the backend runs on: `windows`, `macos`, `linux` or another. */
+export function platform(): Promise<string> {
+  return invoke('platform')
+}
+
 /** The app's own version. */
 export function appVersion(): Promise<string> {
   return getVersion()

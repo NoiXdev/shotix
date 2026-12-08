@@ -285,10 +285,23 @@ export function splitHide(text: string): string[] {
     .filter(Boolean)
 }
 
+/** The path rules of the system the app runs on. */
+export type PathStyle = 'unix' | 'windows'
+
+const FULL_PATH: Record<PathStyle, RegExp> = {
+  // The home folder (`~`, `~/…`) or a path from the root (`/…`).
+  unix: /^(~(?:\/|$)|\/)/,
+  // The home folder (`~`, `~\…`, `~/…`), a drive (`C:\…`, `C:/…`) or a
+  // network share (`\\server\…`).
+  windows: /^(~(?:[/\\]|$)|[A-Za-z]:[/\\]|\\\\)/,
+}
+
 /**
- * Whether an output folder is one a run accepts: the home folder (`~`, `~/…`)
- * or a full path (`/…`, `C:\…`, `\\server\…`). The backend checks it again.
+ * Whether an output folder is one a run accepts on a system with `style`
+ * paths, as the backend decides it: the home folder or a full path. Until the
+ * system is known (`null`), what either accepts. The backend checks it again.
  */
-export function isFullPath(path: string): boolean {
-  return /^(~(?:[/\\]|$)|\/|[A-Za-z]:[/\\]|\\\\)/.test(path)
+export function isFullPath(path: string, style: PathStyle | null): boolean {
+  if (style === null) return FULL_PATH.unix.test(path) || FULL_PATH.windows.test(path)
+  return FULL_PATH[style].test(path)
 }

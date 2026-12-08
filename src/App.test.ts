@@ -14,6 +14,7 @@ import {
   type Lang,
 } from './i18n'
 import * as api from './lib/api'
+import { pathStyle } from './lib/platform'
 import type { LoadOutcome, LoadResult, Summary } from './lib/types'
 import { useLibrary } from './lib/useLibrary'
 import { mountI18n, testLibrary, testSettings, testSummary } from './test/fixtures'
@@ -31,6 +32,7 @@ beforeEach(() => {
   vi.mocked(api.checkUpdate).mockResolvedValue(null)
   vi.mocked(api.appVersion).mockResolvedValue('1.2.1')
   vi.mocked(api.setMenuLabels).mockResolvedValue()
+  vi.mocked(api.platform).mockResolvedValue('macos')
   localStorage.clear()
   useLibrary().lib.value = null
 })
@@ -111,6 +113,12 @@ describe('App', () => {
     await nextTick()
     expect(useLibrary().lib.value!.language).toBe('fr')
     expect(wrapper.text()).toContain('Tailles')
+  })
+
+  it('asks the backend for its system, whose rules the output folder follows', async () => {
+    vi.mocked(api.platform).mockResolvedValue('windows')
+    await mountApp()
+    expect(pathStyle.value).toBe('windows')
   })
 
   it('names the menu items in the UI language', async () => {

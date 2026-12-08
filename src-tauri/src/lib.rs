@@ -133,6 +133,7 @@ pub fn run() {
             commands::import_exchange,
             commands::apply_import,
             commands::check_update,
+            commands::platform,
             menu::set_menu_labels,
         ])
         .on_menu_event(|app, event| {

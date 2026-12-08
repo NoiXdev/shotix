@@ -1,0 +1,40 @@
+{
+  "unix": {
+    "accepted": ["/Users/me/Pictures/Shotix", "/", "~", "~/Pictures/Shotix"],
+    "rejected": [
+      "",
+      "  ",
+      "shots",
+      "./shots",
+      "../shots",
+      "~other/x",
+      " /x",
+      "~\\Pictures",
+      "C:\\Users\\me\\Shotix",
+      "d:/shots",
+      "\\\\server\\share\\shots"
+    ]
+  },
+  "windows": {
+    "accepted": [
+      "~",
+      "~\\Pictures",
+      "~/Pictures",
+      "C:\\Users\\me\\Shotix",
+      "d:/shots",
+      "\\\\server\\share\\shots"
+    ],
+    "rejected": [
+      "",
+      "  ",
+      "shots",
+      ".\\shots",
+      "..\\shots",
+      "~other\\x",
+      " C:\\x",
+      "C:shots",
+      "/Users/me/Pictures/Shotix",
+      "\\shots"
+    ]
+  }
+}

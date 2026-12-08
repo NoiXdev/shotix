@@ -13,6 +13,7 @@ import UrlField from './components/UrlField.vue'
 import { brixCatalogue, brixLabels, detectLanguage, i18n, menuLabels, type Lang } from './i18n'
 import * as api from './lib/api'
 import { urlList } from './lib/library'
+import { loadPathStyle } from './lib/platform'
 import { useRun } from './lib/run'
 import type { Release } from './lib/types'
 import { useLibrary } from './lib/useLibrary'
@@ -159,6 +160,7 @@ const stopCloseHandler = api.onCloseRequested(() =>
 let unmounted = false
 
 onMounted(async () => {
+  void loadPathStyle()
   if (typeof ResizeObserver !== 'undefined' && main.value) {
     observer = new ResizeObserver(fit)
     observer.observe(main.value)

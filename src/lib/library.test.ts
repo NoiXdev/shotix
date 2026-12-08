@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
+import fullPaths from '../../src-tauri/tests/fixtures/full-paths.json'
 import * as api from './api'
 import {
   addSizeChip,
@@ -377,20 +378,24 @@ describe('settings text fields', () => {
     ])
   })
 
-  it('isFullPath accepts full paths and the home folder, as runs need', () => {
-    for (const path of [
-      '/Users/me/Pictures/Shotix',
-      '~',
-      '~/Pictures/Shotix',
-      '~\\Pictures',
-      'C:\\Users\\me\\Shotix',
-      'd:/shots',
-      '\\\\server\\share',
-    ]) {
-      expect(isFullPath(path), path).toBe(true)
+  it('isFullPath follows the rules of the system the app runs on, as the backend does', () => {
+    // The backend's test (commands.rs) checks the same paths on its system.
+    for (const style of ['unix', 'windows'] as const) {
+      for (const path of fullPaths[style].accepted) {
+        expect(isFullPath(path, style), `${style}: ${path}`).toBe(true)
+      }
+      for (const path of fullPaths[style].rejected) {
+        expect(isFullPath(path, style), `${style}: ${path}`).toBe(false)
+      }
     }
-    for (const path of ['', '  ', 'shots', './shots', '../shots', '~other/x', ' /x', 'C:shots']) {
-      expect(isFullPath(path), path).toBe(false)
+  })
+
+  it('isFullPath accepts what either system accepts until the system is known', () => {
+    for (const path of [...fullPaths.unix.accepted, ...fullPaths.windows.accepted]) {
+      expect(isFullPath(path, null), path).toBe(true)
+    }
+    for (const path of ['', '  ', 'shots', './shots', '..\\shots', '~other/x', ' /x', 'C:shots']) {
+      expect(isFullPath(path, null), path).toBe(false)
     }
   })
 })

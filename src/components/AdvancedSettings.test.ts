@@ -2,12 +2,16 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import * as api from '../lib/api'
+import { pathStyle } from '../lib/platform'
 import { mountI18n, useTestLibrary } from '../test/fixtures'
 import AdvancedSettings from './AdvancedSettings.vue'
 
 vi.mock('../lib/api')
 
 enableAutoUnmount(afterEach)
+afterEach(() => {
+  pathStyle.value = null
+})
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -255,6 +259,22 @@ describe('AdvancedSettings', () => {
     await nextTick()
     expect(invalid()).toBe(false)
     expect(wrapper.find('[data-testid="settings-warning"]').exists()).toBe(false)
+  })
+
+  it('checks the output folder by the rules of the system the app runs on', async () => {
+    useTestLibrary()
+    const wrapper = await mountOpen()
+    const invalid = () => wrapper.emitted<[boolean]>('update:invalid')?.at(-1)?.[0]
+    pathStyle.value = 'windows'
+    await wrapper.get('#out').setValue('/pics/Shotix')
+    expect(invalid()).toBe(true)
+    await wrapper.get('#out').setValue('C:\\pics\\Shotix')
+    expect(invalid()).toBe(false)
+    pathStyle.value = 'unix'
+    await nextTick()
+    expect(invalid()).toBe(true)
+    await wrapper.get('#out').setValue('/pics/Shotix')
+    expect(invalid()).toBe(false)
   })
 
   it('reports an invalid wait or cookie field, also while collapsed', async () => {

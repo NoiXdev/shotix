@@ -625,6 +625,13 @@ async fn update_to_notify(endpoint: &str, current: &str, lib: &Library) -> Optio
     .then_some(latest)
 }
 
+/// The system the app runs on (`windows`, `macos`, `linux`, …), whose path
+/// rules the front end's output-folder check follows (see `run_settings`).
+#[tauri::command]
+pub fn platform() -> &'static str {
+    std::env::consts::OS
+}
+
 #[tauri::command]
 pub async fn check_update(state: State<'_, AppState>) -> Result<Option<Release>, String> {
     Ok(update_to_notify(
@@ -742,6 +749,36 @@ mod tests {
             let e = resolved(relative).unwrap_err();
             assert!(e.contains("full path") && e.contains(relative), "{e}");
         }
+    }
+
+    #[test]
+    fn output_folders_the_ui_accepts_on_this_system_are_the_ones_runs_accept() {
+        // The front end checks the same paths with `isFullPath` for each
+        // system (src/lib/library.test.ts).
+        let rules: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/full-paths.json")).unwrap();
+        let style = if cfg!(windows) { "windows" } else { "unix" };
+        let paths = |kind: &str| -> Vec<String> {
+            serde_json::from_value(rules[style][kind].clone()).unwrap()
+        };
+        let accepts = |out: &str| {
+            run_settings(Settings {
+                out: out.into(),
+                ..settings(Path::new("/"))
+            })
+            .is_ok()
+        };
+        for out in paths("accepted") {
+            assert!(accepts(&out), "{style}: {out}");
+        }
+        for out in paths("rejected") {
+            assert!(!accepts(&out), "{style}: {out}");
+        }
+    }
+
+    #[test]
+    fn platform_names_the_system() {
+        assert_eq!(platform(), std::env::consts::OS);
     }
 
     #[test]

@@ -25,6 +25,7 @@ import {
   selectPreset,
   splitHide,
 } from '../lib/library'
+import { pathStyle } from '../lib/platform'
 import { useLibrary } from '../lib/useLibrary'
 import BrowserSetting from './BrowserSetting.vue'
 import SaveDialog from './SaveDialog.vue'
@@ -174,7 +175,7 @@ function setCookies(text: string | number) {
 }
 
 /** The output folder must be a full path: the app's working directory is no place to write to. */
-const outInvalid = computed(() => !isFullPath(settings.value.out))
+const outInvalid = computed(() => !isFullPath(settings.value.out, pathStyle.value))
 
 /** The first field error, also shown while collapsed. */
 const fieldError = computed(
