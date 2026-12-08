@@ -80,14 +80,18 @@ impl Settings {
         }
     }
 
-    /// Checks what a run needs: a finite pixel ratio above 0, valid sizes and
-    /// at least one theme. The error is a message for the user.
+    /// Checks what a run needs: a finite pixel ratio above 0, at least one
+    /// size, all of them valid, and at least one theme. The error is a
+    /// message for the user.
     pub fn validate(&self) -> Result<(), String> {
         if !(self.dpr.is_finite() && self.dpr > 0.0) {
             return Err(format!(
                 "invalid device pixel ratio {} (expected a number greater than 0)",
                 self.dpr
             ));
+        }
+        if self.sizes.is_empty() {
+            return Err("no size selected (expected at least one WIDTHxHEIGHT)".into());
         }
         for size in &self.sizes {
             parse_size(size).map_err(|e| e.to_string())?;
@@ -232,6 +236,15 @@ mod tests {
                 Err(SettingsError::InvalidSize(size.into()).to_string())
             );
         }
+    }
+
+    #[test]
+    fn validate_needs_a_size() {
+        let s = Settings {
+            sizes: vec![],
+            ..Settings::default()
+        };
+        assert!(s.validate().unwrap_err().contains("size"));
     }
 
     #[test]
