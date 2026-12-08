@@ -1,0 +1,845 @@
+//! The commands the front end calls. Errors are messages for the user.
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use shotix_core::browser::{self, DEFAULT_BASE_URL, Progress};
+use shotix_core::engine::{self, Job};
+use shotix_core::events::{Event, Summary};
+use shotix_core::exchange::{self, Conflict, ExchangeBody, ExchangeFile, ImportChoice};
+use shotix_core::library::{Library, LoadOutcome};
+use shotix_core::settings::Settings;
+use shotix_core::update::{self, Release};
+use shotix_core::urls::collect_urls;
+use tauri::{AppHandle, Emitter, LogicalSize, Runtime, State, WebviewWindow};
+use tauri_plugin_dialog::{DialogExt, FilePath};
+use tauri_plugin_opener::OpenerExt;
+use tokio_util::sync::CancellationToken;
+
+use crate::state::AppState;
+
+/// The Tauri event that carries every engine `Event`.
+pub const EVENT: &str = "shotix://event";
+/// The fixed window width.
+const WINDOW_WIDTH: f64 = 460.0;
+/// The tallest the window gets to fit its content.
+const MAX_WINDOW_HEIGHT: f64 = 1100.0;
+/// At most this often a download progress event is sent.
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
+
+fn message(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+fn emit<R: Runtime>(app: &AppHandle<R>, event: &Event) {
+    // Nothing to do when the window is already gone.
+    let _ = app.emit(EVENT, event);
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadResult {
+    pub library: Library,
+    /// "fresh" | "loaded" | "recovered" | "too-new" | "recovery-failed"
+    pub outcome: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moved_to: Option<PathBuf>,
+    /// Why the library could not be read or moved aside ("recovery-failed").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// Gives every settings set with an empty or relative output folder the
+/// default one. Such folders come from entries without settings, which
+/// deserialise to `Settings::default()` with `./shots`.
+fn normalise_out(lib: &mut Library, default_out: &Path) {
+    let fix = |s: &mut Settings| {
+        if s.out.as_os_str().is_empty() || s.out.is_relative() {
+            s.out = default_out.to_path_buf();
+        }
+    };
+    fix(&mut lib.working.settings);
+    lib.presets.iter_mut().for_each(|p| fix(&mut p.settings));
+    lib.collections
+        .iter_mut()
+        .filter_map(|c| c.settings.as_mut())
+        .for_each(fix);
+}
+
+#[tauri::command]
+pub async fn load_library(state: State<'_, AppState>) -> Result<LoadResult, String> {
+    let paths = state.paths.clone();
+    let (mut library, outcome) =
+        tokio::task::spawn_blocking(move || Library::load(&paths.library, &paths.pictures))
+            .await
+            .map_err(message)?;
+    normalise_out(&mut library, &state.paths.default_out());
+    let (outcome, moved_to, error, read_only) = match outcome {
+        LoadOutcome::Fresh => ("fresh", None, None, false),
+        LoadOutcome::Loaded => ("loaded", None, None, false),
+        LoadOutcome::Recovered { moved_to } => ("recovered", Some(moved_to), None, false),
+        LoadOutcome::TooNew { .. } => ("too-new", None, None, true),
+        LoadOutcome::RecoveryFailed { error } => ("recovery-failed", None, Some(error), true),
+    };
+    state.set_read_only(read_only);
+    state.set_library(library.clone());
+    Ok(LoadResult {
+        library,
+        outcome,
+        moved_to,
+        error,
+    })
+}
+
+/// Saves the library, unless this session loaded it read-only. Either way the
+/// session uses it (browser setting, update check).
+#[tauri::command]
+pub async fn save_library(state: State<'_, AppState>, library: Library) -> Result<(), String> {
+    state.set_library(library.clone());
+    if state.is_read_only() {
+        return Err(
+            "the library is read-only: it was written by a newer version of Shotix or could not be read"
+                .into(),
+        );
+    }
+    let path = state.paths.library.clone();
+    tokio::task::spawn_blocking(move || library.save(&path))
+        .await
+        .map_err(message)?
+        .map_err(|e| format!("cannot save the library: {e}"))
+}
+
+/// Sends download progress as events, at most every `PROGRESS_INTERVAL`
+/// (always the last one).
+fn progress_events<R: Runtime>(app: &AppHandle<R>) -> impl Fn(Progress) + Send + Sync + '_ {
+    let last = Mutex::new(None::<Instant>);
+    move |p: Progress| {
+        let mut last = last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let done = p.total.is_some_and(|t| p.received >= t);
+        if !done && last.is_some_and(|t| t.elapsed() < PROGRESS_INTERVAL) {
+            return;
+        }
+        *last = Some(Instant::now());
+        emit(
+            app,
+            &Event::BrowserDownload {
+                received: p.received,
+                total: p.total,
+            },
+        );
+    }
+}
+
+async fn builtin_browser<R: Runtime>(
+    app: &AppHandle<R>,
+    root: &Path,
+    cancel: &CancellationToken,
+) -> Result<PathBuf, String> {
+    browser::ensure_builtin(root, DEFAULT_BASE_URL, progress_events(app), cancel)
+        .await
+        .map_err(|e| format!("cannot provide the browser: {e}"))
+}
+
+/// The browser to use: the configured one when it exists, otherwise the
+/// built-in one, downloaded first if needed (with `browser-download` events).
+#[tauri::command]
+pub async fn ensure_browser<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    if let Some(path) = state.configured_browser().filter(|p| p.is_file()) {
+        return Ok(path.to_string_lossy().into_owned());
+    }
+    let task = state.begin_task(false);
+    let path = builtin_browser(&app, state.browser_root(), &task.token).await?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// A browser bundle picked on macOS (`X.app`) means its executable.
+fn app_bundle_executable(path: PathBuf) -> PathBuf {
+    if path.extension().is_some_and(|e| e == "app")
+        && let Some(stem) = path.file_stem()
+    {
+        let exe = path.join("Contents/MacOS").join(stem);
+        if exe.is_file() {
+            return exe;
+        }
+    }
+    path
+}
+
+#[tauri::command]
+pub async fn probe_browser(path: String) -> Result<String, String> {
+    browser::probe_version(Path::new(&path))
+        .await
+        .map_err(message)
+}
+
+#[tauri::command]
+pub async fn detect_browsers() -> Result<Vec<String>, String> {
+    let found = tokio::task::spawn_blocking(browser::detect_installed)
+        .await
+        .map_err(message)?;
+    Ok(found
+        .into_iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect())
+}
+
+/// Captures `urls` with `settings`, sending every engine event. One run at a
+/// time: a second one fails with "busy".
+#[tauri::command]
+pub async fn run_shoot<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    urls: Vec<String>,
+    settings: Settings,
+) -> Result<Summary, String> {
+    settings.validate()?;
+    let inputs: Vec<String> = urls
+        .iter()
+        .map(|u| u.trim())
+        .filter(|u| !u.is_empty())
+        .map(String::from)
+        .collect();
+    let urls = collect_urls(&inputs).map_err(message)?;
+    if urls.is_empty() {
+        // Nothing to capture: no reason to provide a browser.
+        return Err("no URL given".into());
+    }
+    let run = state.begin_run()?;
+
+    let browser = match state.configured_browser() {
+        Some(path) => path,
+        None => match builtin_browser(&app, state.browser_root(), &run.token).await {
+            Ok(path) => path,
+            Err(message) => {
+                emit(
+                    &app,
+                    &Event::Fatal {
+                        message: message.clone(),
+                    },
+                );
+                return Err(message);
+            }
+        },
+    };
+    engine::shoot(
+        Job { urls, settings },
+        &browser,
+        |event| emit(&app, &event),
+        run.token.clone(),
+    )
+    .await
+    .map_err(message)
+}
+
+#[tauri::command]
+pub async fn cancel_shoot(state: State<'_, AppState>) -> Result<(), String> {
+    state.cancel_run();
+    Ok(())
+}
+
+/// Fits the window height to the content, up to `MAX_WINDOW_HEIGHT`.
+#[tauri::command]
+pub async fn fit_window<R: Runtime>(window: WebviewWindow<R>, height: f64) -> Result<(), String> {
+    if !(height.is_finite() && height > 0.0) {
+        return Err(format!("invalid window height {height}"));
+    }
+    window
+        .set_size(LogicalSize::new(
+            WINDOW_WIDTH,
+            height.min(MAX_WINDOW_HEIGHT),
+        ))
+        .map_err(message)
+}
+
+#[tauri::command]
+pub async fn reveal<R: Runtime>(app: AppHandle<R>, path: String) -> Result<(), String> {
+    app.opener().reveal_item_in_dir(path).map_err(message)
+}
+
+#[tauri::command]
+pub async fn open_folder<R: Runtime>(app: AppHandle<R>, path: String) -> Result<(), String> {
+    app.opener().open_path(path, None::<&str>).map_err(message)
+}
+
+/// Waits for a dialog that reports its result to a callback.
+async fn dialog_result<T: Send + 'static>(
+    show: impl FnOnce(Box<dyn FnOnce(Option<T>) + Send>),
+) -> Option<T> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    show(Box::new(move |result| {
+        let _ = tx.send(result);
+    }));
+    rx.await.ok().flatten()
+}
+
+fn into_path(p: FilePath) -> Result<PathBuf, String> {
+    p.into_path().map_err(message)
+}
+
+#[tauri::command]
+pub async fn pick_folder<R: Runtime>(app: AppHandle<R>) -> Result<Option<String>, String> {
+    let picked = dialog_result(|done| app.dialog().file().pick_folder(done)).await;
+    picked
+        .map(|p| into_path(p).map(|p| p.to_string_lossy().into_owned()))
+        .transpose()
+}
+
+/// A text file of URLs; returns its contents.
+#[tauri::command]
+pub async fn pick_url_list<R: Runtime>(app: AppHandle<R>) -> Result<Option<String>, String> {
+    let picked = dialog_result(|done| {
+        app.dialog()
+            .file()
+            .add_filter("Text", &["txt"])
+            .pick_file(done)
+    })
+    .await;
+    let Some(path) = picked.map(into_path).transpose()? else {
+        return Ok(None);
+    };
+    let text = tokio::fs::read_to_string(&path)
+        .await
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    Ok(Some(text.trim_start_matches('\u{feff}').to_string()))
+}
+
+#[tauri::command]
+pub async fn pick_browser<R: Runtime>(app: AppHandle<R>) -> Result<Option<String>, String> {
+    let picked = dialog_result(|done| app.dialog().file().pick_file(done)).await;
+    Ok(picked
+        .map(into_path)
+        .transpose()?
+        .map(|p| app_bundle_executable(p).to_string_lossy().into_owned()))
+}
+
+/// `<name>.shotix.json`, with characters that file systems reject replaced.
+fn exchange_file_name(file: &ExchangeFile) -> String {
+    let name = match &file.body {
+        ExchangeBody::Collection { name, .. } | ExchangeBody::Preset { name, .. } => name,
+    };
+    let safe: String = name
+        .trim()
+        .chars()
+        .map(|c| {
+            if c.is_control() || "/\\:*?\"<>|".contains(c) {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let safe = safe.trim_start_matches('.');
+    let stem = if safe.is_empty() { "shotix" } else { safe };
+    format!("{stem}.shotix.json")
+}
+
+/// Asks where to save `file`; false when the dialog was cancelled.
+#[tauri::command]
+pub async fn export_exchange<R: Runtime>(
+    app: AppHandle<R>,
+    file: ExchangeFile,
+) -> Result<bool, String> {
+    let picked = dialog_result(|done| {
+        app.dialog()
+            .file()
+            .set_file_name(exchange_file_name(&file))
+            .add_filter("Shotix", &["json"])
+            .save_file(done)
+    })
+    .await;
+    let Some(path) = picked.map(into_path).transpose()? else {
+        return Ok(false);
+    };
+    tokio::task::spawn_blocking(move || exchange::write_exchange(&path, &file))
+        .await
+        .map_err(message)?
+        .map_err(|e| format!("cannot save the file: {e}"))?;
+    Ok(true)
+}
+
+#[derive(Serialize, Debug)]
+pub struct ImportResult {
+    pub file: ExchangeFile,
+    pub conflict: Conflict,
+}
+
+/// Asks for an exchange file and reports what it would collide with in the
+/// session's library.
+#[tauri::command]
+pub async fn import_exchange<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+) -> Result<Option<ImportResult>, String> {
+    let picked = dialog_result(|done| {
+        app.dialog()
+            .file()
+            .add_filter("Shotix", &["json"])
+            .pick_file(done)
+    })
+    .await;
+    let Some(path) = picked.map(into_path).transpose()? else {
+        return Ok(None);
+    };
+    let file = tokio::task::spawn_blocking(move || exchange::read_exchange(&path))
+        .await
+        .map_err(message)?
+        .map_err(message)?;
+    let conflict = exchange::check_import(&state.library(), &file);
+    Ok(Some(ImportResult { file, conflict }))
+}
+
+/// Applies an import to `library` and returns it; the imported settings get
+/// the default output folder.
+#[tauri::command]
+pub async fn apply_import(
+    state: State<'_, AppState>,
+    mut library: Library,
+    file: ExchangeFile,
+    choice: ImportChoice,
+) -> Result<Library, String> {
+    exchange::apply_import(&mut library, file, choice, &state.paths.default_out())
+        .map_err(message)?;
+    Ok(library)
+}
+
+/// The latest release when the user should hear about it; failures are silent.
+async fn update_to_notify(endpoint: &str, current: &str, lib: &Library) -> Option<Release> {
+    if !lib.update_check {
+        return None;
+    }
+    let latest = update::fetch_latest(endpoint, current).await.ok()?;
+    update::should_notify(
+        current,
+        &latest,
+        lib.dismissed_update.as_deref(),
+        lib.update_check,
+    )
+    .then_some(latest)
+}
+
+#[tauri::command]
+pub async fn check_update(state: State<'_, AppState>) -> Result<Option<Release>, String> {
+    Ok(update_to_notify(
+        update::LATEST_ENDPOINT,
+        env!("CARGO_PKG_VERSION"),
+        &state.library(),
+    )
+    .await)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::AppPaths;
+    use shotix_core::browser::{CHROME_VERSION, Platform};
+    use shotix_core::settings::Theme;
+    use tauri::test::{MockRuntime, mock_app};
+    use tauri::{App, Listener, Manager};
+
+    fn paths(root: &Path) -> AppPaths {
+        AppPaths {
+            library: root.join("config/library.json"),
+            browser_root: root.join("data/browser"),
+            pictures: root.join("pics"),
+        }
+    }
+
+    fn app_with(root: &Path, chrome: Option<PathBuf>) -> App<MockRuntime> {
+        let app = mock_app();
+        app.manage(AppState::new(paths(root), chrome));
+        app
+    }
+
+    fn settings(out: &Path) -> Settings {
+        Settings {
+            sizes: vec!["400x600".into()],
+            themes: vec![Theme::Light],
+            out: out.to_path_buf(),
+            ..Settings::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn run_shoot_rejects_second_run() {
+        let root = tempfile::tempdir().unwrap();
+        let app = app_with(root.path(), None);
+        let state = app.state::<AppState>();
+        let first = state.begin_run().unwrap();
+        let second = run_shoot(
+            app.handle().clone(),
+            app.state(),
+            vec!["https://a.test/".into()],
+            settings(&root.path().join("out")),
+        )
+        .await;
+        assert_eq!(second, Err("busy".to_string()));
+        assert!(!first.token.is_cancelled(), "the first run goes on");
+    }
+
+    #[tokio::test]
+    async fn run_shoot_rejects_invalid_settings() {
+        let root = tempfile::tempdir().unwrap();
+        let app = app_with(root.path(), None);
+        let bad = Settings {
+            dpr: 0.0,
+            ..settings(root.path())
+        };
+        let e = run_shoot(app.handle().clone(), app.state(), vec![], bad)
+            .await
+            .unwrap_err();
+        assert!(e.contains("pixel ratio"), "{e}");
+        let e = run_shoot(
+            app.handle().clone(),
+            app.state(),
+            vec!["https://exa mple.test/".into()],
+            settings(root.path()),
+        )
+        .await
+        .unwrap_err();
+        assert!(e.contains("invalid URL"), "{e}");
+        let e = run_shoot(
+            app.handle().clone(),
+            app.state(),
+            vec!["  ".into()],
+            settings(root.path()),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(e, "no URL given");
+        assert!(!root.path().join("data/browser").exists(), "no download");
+    }
+
+    fn library_file(root: &Path) -> PathBuf {
+        let path = paths(root).library;
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        path
+    }
+
+    #[tokio::test]
+    async fn save_refused_after_too_new_load() {
+        let root = tempfile::tempdir().unwrap();
+        let path = library_file(root.path());
+        std::fs::write(&path, r#"{"schema":99}"#).unwrap();
+        let app = app_with(root.path(), None);
+        let loaded = load_library(app.state()).await.unwrap();
+        assert_eq!(loaded.outcome, "too-new");
+        let e = save_library(app.state(), loaded.library).await.unwrap_err();
+        assert!(e.contains("read-only"), "{e}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), r#"{"schema":99}"#);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn save_refused_after_recovery_failed_load() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let path = library_file(root.path());
+        std::fs::write(&path, r#"{"schema":1,"language":"pl"}"#).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read(&path).is_ok() {
+            // Running as root: permissions do not apply.
+            return;
+        }
+        let app = app_with(root.path(), None);
+        let loaded = load_library(app.state()).await.unwrap();
+        let saved = save_library(app.state(), loaded.library).await;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(loaded.outcome, "recovery-failed");
+        assert!(loaded.error.is_some());
+        assert!(saved.unwrap_err().contains("read-only"));
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            r#"{"schema":1,"language":"pl"}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn load_then_save_round_trips() {
+        let root = tempfile::tempdir().unwrap();
+        let app = app_with(root.path(), None);
+        let loaded = load_library(app.state()).await.unwrap();
+        assert_eq!(loaded.outcome, "fresh");
+        let mut lib = loaded.library;
+        lib.language = Some("fr".into());
+        save_library(app.state(), lib).await.unwrap();
+        let again = load_library(app.state()).await.unwrap();
+        assert_eq!(again.outcome, "loaded");
+        assert_eq!(again.library.language.as_deref(), Some("fr"));
+    }
+
+    #[tokio::test]
+    async fn load_result_json_shape() {
+        let root = tempfile::tempdir().unwrap();
+        let path = library_file(root.path());
+        std::fs::write(&path, "{broken").unwrap();
+        let app = app_with(root.path(), None);
+        let loaded = load_library(app.state()).await.unwrap();
+        let v = serde_json::to_value(&loaded).unwrap();
+        assert_eq!(v["outcome"], "recovered");
+        assert!(
+            v["movedTo"]
+                .as_str()
+                .unwrap()
+                .contains("library.json.broken-")
+        );
+        assert!(v.get("error").is_none());
+        assert_eq!(v["library"]["schema"], 1);
+    }
+
+    #[tokio::test]
+    async fn relative_and_empty_output_folders_are_normalised_on_load() {
+        let root = tempfile::tempdir().unwrap();
+        let path = library_file(root.path());
+        let json = r#"{
+            "schema": 1,
+            "presets": [{"id": "p", "name": "P"}],
+            "collections": [
+                {"id": "c1", "name": "C1", "settings": {"out": ""}},
+                {"id": "c2", "name": "C2", "settings": {"out": "/abs/out"}},
+                {"id": "c3", "name": "C3", "presetId": "p"}
+            ],
+            "working": {"urls": "", "settings": {"out": "rel/dir"}}
+        }"#;
+        std::fs::write(&path, json).unwrap();
+        let app = app_with(root.path(), None);
+        let lib = load_library(app.state()).await.unwrap().library;
+        let default_out = root.path().join("pics/Shotix");
+        assert_eq!(lib.working.settings.out, default_out);
+        assert_eq!(lib.presets[0].settings.out, default_out);
+        let outs: Vec<_> = lib
+            .collections
+            .iter()
+            .map(|c| c.settings.as_ref().map(|s| s.out.clone()))
+            .collect();
+        assert_eq!(
+            outs,
+            [Some(default_out), Some(PathBuf::from("/abs/out")), None]
+        );
+    }
+
+    #[tokio::test]
+    async fn apply_import_uses_the_default_output_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let app = app_with(root.path(), None);
+        let lib = Library::default_for(&root.path().join("pics"));
+        let file: ExchangeFile = serde_json::from_value(serde_json::json!({
+            "schema": 1, "kind": "preset", "name": "Imported",
+            "settings": {"dpr": 2, "out": "/somewhere/else"}
+        }))
+        .unwrap();
+        let lib = apply_import(app.state(), lib, file, ImportChoice::KeepBoth)
+            .await
+            .unwrap();
+        let p = lib.find_preset_by_name("Imported").unwrap();
+        assert_eq!(p.settings.out, root.path().join("pics/Shotix"));
+        assert_eq!(p.settings.dpr, 2.0);
+    }
+
+    #[test]
+    fn exchange_file_names_are_safe() {
+        let file = |name: &str| ExchangeFile {
+            schema: 1,
+            body: ExchangeBody::Preset {
+                name: name.into(),
+                settings: Settings::default(),
+            },
+        };
+        assert_eq!(
+            exchange_file_name(&file("Example sites")),
+            "Example sites.shotix.json"
+        );
+        assert_eq!(exchange_file_name(&file("a/b:c")), "a-b-c.shotix.json");
+        assert_eq!(exchange_file_name(&file("  ")), "shotix.shotix.json");
+        assert_eq!(exchange_file_name(&file("..")), "shotix.shotix.json");
+    }
+
+    #[test]
+    fn macos_app_bundles_resolve_to_their_executable() {
+        let root = tempfile::tempdir().unwrap();
+        let bundle = root.path().join("Chromium.app");
+        let exe = bundle.join("Contents/MacOS/Chromium");
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(&exe, b"").unwrap();
+        assert_eq!(app_bundle_executable(bundle), exe);
+        let other = root.path().join("chrome");
+        assert_eq!(app_bundle_executable(other.clone()), other);
+    }
+
+    #[tokio::test]
+    async fn ensure_browser_uses_an_existing_configured_browser() {
+        let root = tempfile::tempdir().unwrap();
+        let chrome = root.path().join("my-chrome");
+        std::fs::write(&chrome, b"").unwrap();
+        let app = app_with(root.path(), Some(chrome.clone()));
+        let path = ensure_browser(app.handle().clone(), app.state())
+            .await
+            .unwrap();
+        assert_eq!(PathBuf::from(path), chrome);
+        assert!(!root.path().join("data/browser").exists(), "no download");
+    }
+
+    /// Serves `body` as the latest release.
+    async fn release_server(body: &'static str) -> String {
+        let app = axum::Router::new().fallback(move || async move { body });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        base
+    }
+
+    #[tokio::test]
+    async fn update_notice_respects_switch_and_dismissal() {
+        let endpoint = release_server(
+            r#"{"tag_name":"v9.0.0","html_url":"https://example.test/r","prerelease":false,"draft":false}"#,
+        )
+        .await;
+        let mut lib = Library::default_for(Path::new("/pics"));
+        let release = update_to_notify(&endpoint, "0.1.0", &lib).await.unwrap();
+        assert_eq!(release.version, "9.0.0");
+        assert!(update_to_notify(&endpoint, "9.0.0", &lib).await.is_none());
+        lib.dismissed_update = Some("9.0.0".into());
+        assert!(update_to_notify(&endpoint, "0.1.0", &lib).await.is_none());
+        lib.dismissed_update = None;
+        lib.update_check = false;
+        assert!(update_to_notify(&endpoint, "0.1.0", &lib).await.is_none());
+        assert!(
+            update_to_notify(
+                "http://127.0.0.1:9/none",
+                "0.1.0",
+                &Library::default_for(Path::new("/p"))
+            )
+            .await
+            .is_none(),
+            "failures are silent"
+        );
+    }
+
+    /// The browser of the capture tests; never downloaded here.
+    fn test_browser() -> PathBuf {
+        if let Some(path) = std::env::var_os("SHOTIX_TEST_CHROME").filter(|p| !p.is_empty()) {
+            return PathBuf::from(path);
+        }
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../target/test-browser")
+            .join(CHROME_VERSION)
+            .join(
+                Platform::current()
+                    .expect("supported platform")
+                    .executable(),
+            );
+        assert!(
+            path.is_file(),
+            "test browser missing at {}: run `cargo test -p shotix-core --test capture` once, \
+             or set SHOTIX_TEST_CHROME",
+            path.display()
+        );
+        path
+    }
+
+    /// A page that never finishes loading.
+    async fn hanging_site() -> String {
+        let app = axum::Router::new().fallback(std::future::pending::<&'static str>);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        base
+    }
+
+    /// Browser processes started by this process: its children and their
+    /// descendants.
+    fn browser_processes() -> Vec<sysinfo::Pid> {
+        use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+        let mut sys = System::new().unwrap();
+        sys.refresh_processes_specifics(
+            ProcessesToUpdate::All,
+            true,
+            ProcessRefreshKind::nothing(),
+        );
+        let me = sysinfo::get_current_pid().unwrap();
+        let mut ours = vec![me];
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for (pid, p) in sys.processes() {
+                if !ours.contains(pid) && p.parent().is_some_and(|parent| ours.contains(&parent)) {
+                    ours.push(*pid);
+                    changed = true;
+                }
+            }
+        }
+        ours.into_iter()
+            .filter(|pid| {
+                sys.process(*pid)
+                    .is_some_and(|p| p.name().to_string_lossy().contains("chrome-headless-shell"))
+            })
+            .collect()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn close_during_run_cancels() {
+        let root = tempfile::tempdir().unwrap();
+        let site = hanging_site().await;
+        let app = app_with(root.path(), Some(test_browser()));
+        let (shot_tx, mut shot_rx) = tokio::sync::mpsc::unbounded_channel();
+        app.listen_any(EVENT, move |e| {
+            if e.payload().contains(r#""type":"shot""#) {
+                let _ = shot_tx.send(());
+            }
+        });
+
+        let handle = app.handle().clone();
+        let out = root.path().join("out");
+        let run = tokio::spawn(async move {
+            run_shoot(handle.clone(), handle.state(), vec![site], settings(&out)).await
+        });
+        tokio::time::timeout(Duration::from_secs(30), shot_rx.recv())
+            .await
+            .expect("the run must start a shot");
+
+        let state = app.state::<AppState>();
+        let token = state.run_token().expect("a run is in progress");
+        let browsers = browser_processes();
+        assert!(!browsers.is_empty(), "the run must have started a browser");
+
+        state.shutdown();
+        assert!(token.is_cancelled());
+        let summary = tokio::time::timeout(Duration::from_secs(5), run)
+            .await
+            .expect("run_shoot must return within 5 s of the close")
+            .unwrap()
+            .unwrap();
+        assert!(summary.aborted);
+        assert_eq!(summary.done, 0);
+        assert!(state.wait_idle(Duration::from_secs(1)).await);
+
+        // The browser's helper processes may take a moment to follow it.
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut left = browser_processes();
+        while !left.is_empty() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            left = browser_processes();
+        }
+        assert!(left.is_empty(), "browser processes left behind: {left:?}");
+        let still_alive: Vec<_> = {
+            use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+            let mut sys = System::new().unwrap();
+            sys.refresh_processes_specifics(
+                ProcessesToUpdate::Some(&browsers),
+                true,
+                ProcessRefreshKind::nothing(),
+            );
+            browsers
+                .iter()
+                .filter(|pid| sys.process(**pid).is_some())
+                .collect()
+        };
+        assert!(still_alive.is_empty(), "orphaned: {still_alive:?}");
+    }
+}

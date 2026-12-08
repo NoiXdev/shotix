@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Shotix",
+  "mainBinaryName": "shotix-app",
+  "version": "../package.json",
+  "identifier": "dev.noix.shotix",
+  "build": {
+    "beforeDevCommand": "node scripts/build-sidecar.mjs && npm run dev",
+    "beforeBuildCommand": "node scripts/build-sidecar.mjs && npm run build",
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Shotix",
+        "width": 460,
+        "height": 600,
+        "minWidth": 460,
+        "maxWidth": 460,
+        "maxHeight": 1100,
+        "resizable": true,
+        "maximizable": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Utility",
+    "shortDescription": "Full-page screenshots of websites",
+    "externalBin": [
+      "binaries/shotix"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/64x64.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}
