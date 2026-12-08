@@ -79,6 +79,10 @@ pub enum LoadOutcome {
     TooNew {
         found: u32,
     },
+    /// The file is unreadable and could not be moved aside; the caller must not save.
+    RecoveryFailed {
+        error: String,
+    },
 }
 
 impl Library {
@@ -132,18 +136,26 @@ impl Library {
         }
     }
 
-    /// Moves an unreadable library aside so it is never silently overwritten.
+    /// Moves an unreadable library aside to a fresh `.broken-<ts>` name so neither it
+    /// nor an earlier backup is ever overwritten.
     fn recover(path: &Path) -> LoadOutcome {
         let ts = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
-        let mut name = path.file_name().unwrap_or_default().to_os_string();
-        name.push(format!(".broken-{ts}"));
-        let moved_to = path.with_file_name(name);
-        // Best effort: if the rename fails the next save simply replaces the file.
-        let _ = std::fs::rename(path, &moved_to);
-        LoadOutcome::Recovered { moved_to }
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let mut moved_to = path.with_file_name(format!("{name}.broken-{ts}"));
+        let mut n = 2;
+        while moved_to.symlink_metadata().is_ok() {
+            moved_to = path.with_file_name(format!("{name}.broken-{ts}-{n}"));
+            n += 1;
+        }
+        match std::fs::rename(path, &moved_to) {
+            Ok(()) => LoadOutcome::Recovered { moved_to },
+            Err(e) => LoadOutcome::RecoveryFailed {
+                error: e.to_string(),
+            },
+        }
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
@@ -256,6 +268,39 @@ mod tests {
         assert!(moved_to.exists());
         assert!(!path.exists());
         assert_eq!(lib.presets.len(), 1);
+    }
+
+    #[test]
+    fn repeated_recovery_keeps_distinct_backups() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.json");
+        let mut backups = vec![];
+        for body in ["{one", "{two"] {
+            std::fs::write(&path, body).unwrap();
+            let (_, outcome) = Library::load(&path, pics());
+            let LoadOutcome::Recovered { moved_to } = outcome else {
+                panic!("expected Recovered");
+            };
+            backups.push((moved_to, body));
+        }
+        assert_ne!(backups[0].0, backups[1].0);
+        for (p, body) in &backups {
+            assert_eq!(std::fs::read_to_string(p).unwrap(), *body);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn failed_move_aside_reports_recovery_failed() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.json");
+        std::fs::write(&path, "{oops").unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+        let (_, outcome) = Library::load(&path, pics());
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(matches!(outcome, LoadOutcome::RecoveryFailed { .. }));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{oops");
     }
 
     #[test]
