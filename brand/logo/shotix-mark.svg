@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="196 236 632 632" width="632" height="632">
+  <title>Shotix</title>
+  <g fill="#C8102E">
+    <rect x="267" y="257" width="490" height="427" rx="20" fill="none" stroke="#C8102E" stroke-width="34"/>
+    <rect x="284" y="336" width="456" height="30"/>
+    <circle cx="320" cy="296.5" r="18.5"/>
+    <circle cx="382" cy="296.5" r="18.5"/>
+    <circle cx="444" cy="296.5" r="18.5"/>
+    <path d="M332.5 430.5H691.5M332.5 500.5H691.5M332.5 570.5H601.5" fill="none" stroke="#C8102E" stroke-width="25" stroke-linecap="round"/>
+    <path d="M495 710H529V790H582L512 865L442 790H495Z"/>
+  </g>
+</svg>
