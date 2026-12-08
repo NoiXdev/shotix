@@ -23,7 +23,6 @@ const de: Messages = {
   deleteConfirm: '„{name}“ löschen? Das lässt sich nicht rückgängig machen.',
   discardChanges: 'Ungespeicherte Änderungen verwerfen?',
   discard: 'Verwerfen',
-  usesPreset: 'nutzt Vorlage',
   ownSettings: 'eigene Einstellungen',
 
   // Save dialog
@@ -126,6 +125,15 @@ const de: Messages = {
   updateText: 'Du nutzt {current}.',
   updateAction: 'Herunterladen',
   dismiss: 'Hinweis schließen',
+
+  // Failed actions
+  exportFailed: 'Der Export ist fehlgeschlagen: {error}',
+  importFailed: 'Der Import ist fehlgeschlagen: {error}',
+  loadListFailed: 'Die Liste ließ sich nicht laden: {error}',
+  pickFailed: 'Die Auswahl ist fehlgeschlagen: {error}',
+  openFailed: 'Das Öffnen ist fehlgeschlagen: {error}',
+  cancelFailed: 'Der Abbruch ist fehlgeschlagen: {error}',
+  textFiles: 'Textdateien',
 
   // App menu
   quitApp: 'Shotix beenden',

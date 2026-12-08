@@ -24,7 +24,6 @@ const en = {
   deleteConfirm: 'Delete “{name}”? This cannot be undone.',
   discardChanges: 'Discard unsaved changes?',
   discard: 'Discard',
-  usesPreset: 'uses preset',
   ownSettings: 'own settings',
 
   // Save dialog
@@ -125,6 +124,15 @@ const en = {
   updateText: 'You are on {current}.',
   updateAction: 'Download',
   dismiss: 'Dismiss notice',
+
+  // Failed actions
+  exportFailed: 'The export failed: {error}',
+  importFailed: 'The import failed: {error}',
+  loadListFailed: 'The list could not be loaded: {error}',
+  pickFailed: 'The selection failed: {error}',
+  openFailed: 'Opening failed: {error}',
+  cancelFailed: 'The run could not be cancelled: {error}',
+  textFiles: 'Text files',
 
   // App menu
   quitApp: 'Quit Shotix',

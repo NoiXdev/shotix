@@ -89,7 +89,7 @@ async function pick() {
     const picked = await api.pickBrowser()
     if (picked) choice.value = { mode: 'custom', path: picked }
   } catch (e) {
-    pickError.value = String(e)
+    pickError.value = t('pickFailed', { error: String(e) })
   }
 }
 </script>

@@ -176,6 +176,12 @@ describe('CollectionBar', () => {
     const wrapper = mountI18n(CollectionBar)
     await menu(wrapper, 'Export…')
     expect(api.exportExchange).toHaveBeenCalledWith(lib, 'collection', 'c1')
+
+    vi.mocked(api.exportExchange).mockRejectedValue('cannot save the file: denied')
+    await menu(wrapper, 'Export…')
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'The export failed: cannot save the file: denied',
+    )
   })
 
   it('import without conflict applies and selects the collection', async () => {
@@ -234,7 +240,9 @@ describe('CollectionBar', () => {
     vi.mocked(api.importExchange).mockRejectedValue('not a valid shotix file: eof')
     const wrapper = mountI18n(CollectionBar)
     await menu(wrapper, 'Import…')
-    expect(wrapper.get('[role="alert"]').text()).toBe('not a valid shotix file: eof')
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'The import failed: not a valid shotix file: eof',
+    )
   })
 
   it('without a selection the collection actions are off', async () => {

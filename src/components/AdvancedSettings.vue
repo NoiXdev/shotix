@@ -91,7 +91,7 @@ async function exportPreset() {
   try {
     await api.exportExchange(library.value, 'preset', preset.value.id)
   } catch (e) {
-    presetError.value = String(e)
+    presetError.value = t('exportFailed', { error: String(e) })
   }
 }
 
@@ -202,7 +202,7 @@ async function pickOut() {
     const folder = await api.pickFolder()
     if (folder) settings.value.out = folder
   } catch (e) {
-    outPickError.value = String(e)
+    outPickError.value = t('pickFailed', { error: String(e) })
   }
 }
 </script>

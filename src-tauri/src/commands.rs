@@ -408,13 +408,17 @@ async fn read_url_list(path: &Path) -> Result<Vec<String>, String> {
     Ok(url_list_lines(&text))
 }
 
-/// A text file of URLs; returns its entries.
+/// A text file of URLs; returns its entries. `filter_name` names the
+/// dialog's `.txt` filter in the UI language.
 #[tauri::command]
-pub async fn pick_url_list<R: Runtime>(app: AppHandle<R>) -> Result<Option<Vec<String>>, String> {
+pub async fn pick_url_list<R: Runtime>(
+    app: AppHandle<R>,
+    filter_name: String,
+) -> Result<Option<Vec<String>>, String> {
     let picked = dialog_result(|done| {
         app.dialog()
             .file()
-            .add_filter("Text", &["txt"])
+            .add_filter(filter_name, &["txt"])
             .pick_file(done)
     })
     .await;

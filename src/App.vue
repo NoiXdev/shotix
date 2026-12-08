@@ -22,7 +22,10 @@ const { t } = useI18n()
 const run = useRun()
 const { state: runState, download, setupError, builtinReady } = run
 
-// Language: the saved choice, else the system's; a change is stored.
+// Language: the saved choice, else the system's; a change is stored. The
+// system's is used at once, so the window does not show English while the
+// library loads; the saved choice replaces it once loaded.
+i18n.global.locale.value = detectLanguage(navigator.language)
 const language = computed<Lang>({
   get: () => i18n.global.locale.value,
   set: (lang) => {

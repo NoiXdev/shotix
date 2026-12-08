@@ -15,6 +15,8 @@ describe('UrlField', () => {
     const wrapper = mountI18n(UrlField, { props: { modelValue: 'https://a.test/\n' } })
     await wrapper.get('button').trigger('click')
     await flushPromises()
+    // The file dialog's filter is named in the UI language.
+    expect(api.pickUrlList).toHaveBeenCalledWith('Text files')
     expect(wrapper.emitted('update:modelValue')).toEqual([
       ['https://a.test/\nhttps://b.test/\nc.test/x'],
     ])
@@ -49,6 +51,8 @@ describe('UrlField', () => {
     const wrapper = mountI18n(UrlField, { props: { modelValue: '' } })
     await wrapper.get('button').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[role="alert"]').text()).toBe('cannot read the file: denied')
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'The list could not be loaded: cannot read the file: denied',
+    )
   })
 })

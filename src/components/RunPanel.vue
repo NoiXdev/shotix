@@ -61,14 +61,14 @@ const result = computed(() => {
   return s.aborted ? `${t('cancelled')} · ${done}` : done
 })
 
-/** A failed reveal or open, shown until the next one. */
+/** A failed cancel, reveal or open, shown until the next one. */
 const actionError = ref<string | null>(null)
-async function act(action: Promise<void>) {
+async function act(action: Promise<void>, failed: 'cancelFailed' | 'openFailed') {
   actionError.value = null
   try {
     await action
   } catch (e) {
-    actionError.value = String(e)
+    actionError.value = t(failed, { error: String(e) })
   }
 }
 </script>
@@ -90,7 +90,7 @@ async function act(action: Promise<void>) {
       data-testid="cancel"
       variant="outline"
       class="h-10 w-full text-sm"
-      @click="act(run.cancel())"
+      @click="act(run.cancel(), 'cancelFailed')"
     >
       {{ t('cancel') }}
     </Button>
@@ -131,7 +131,7 @@ async function act(action: Promise<void>) {
         type="button"
         data-testid="open-folder"
         class="shrink-0 text-primary hover:underline"
-        @click="act(api.openFolder(out))"
+        @click="act(api.openFolder(out), 'openFailed')"
       >
         {{ t('openFolder') }}
       </button>
@@ -143,7 +143,7 @@ async function act(action: Promise<void>) {
           <button
             type="button"
             class="flex gap-2 text-left hover:text-foreground"
-            @click="act(api.reveal(row.shot.file))"
+            @click="act(api.reveal(row.shot.file), 'openFailed')"
           >
             <span class="text-success">✓</span> {{ label(row.shot) }}
           </button>

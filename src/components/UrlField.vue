@@ -14,13 +14,13 @@ const error = ref<string | null>(null)
 async function loadList() {
   error.value = null
   try {
-    const entries = await api.pickUrlList()
+    const entries = await api.pickUrlList(t('textFiles'))
     if (entries === null || entries.length === 0) return
     const current = urls.value.trimEnd()
     const added = entries.join('\n')
     urls.value = current ? `${current}\n${added}` : added
   } catch (e) {
-    error.value = String(e)
+    error.value = t('loadListFailed', { error: String(e) })
   }
 }
 </script>

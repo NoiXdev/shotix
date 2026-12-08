@@ -108,6 +108,11 @@ describe('AdvancedSettings', () => {
     await wrapper.get('[data-testid="out-pick"]').trigger('click')
     await flushPromises()
     expect(lib.working.settings.out).toBe('/picked')
+
+    vi.mocked(api.pickFolder).mockRejectedValue('no dialog')
+    await wrapper.get('[data-testid="out-pick"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('The selection failed: no dialog')
   })
 
   it('saves the working settings as a new preset', async () => {
@@ -191,7 +196,7 @@ describe('AdvancedSettings', () => {
     item.click()
     await flushPromises()
     const alert = wrapper.get('[role="alert"]')
-    expect(alert.text()).toBe('cannot save the file: denied')
+    expect(alert.text()).toBe('The export failed: cannot save the file: denied')
     expect(alert.classes()).toContain('text-destructive')
   })
 

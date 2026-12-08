@@ -84,10 +84,11 @@ export function pickFolder(): Promise<string | null> {
 
 /**
  * The entries of a picked `.txt` URL list, read as the CLI reads it (no
- * blank lines, no `#` comments); `null` when cancelled.
+ * blank lines, no `#` comments); `null` when cancelled. `filterName` names
+ * the file dialog's filter in the UI language.
  */
-export function pickUrlList(): Promise<string[] | null> {
-  return invoke('pick_url_list')
+export function pickUrlList(filterName: string): Promise<string[] | null> {
+  return invoke('pick_url_list', { filterName })
 }
 
 /** The picked browser executable; `null` when cancelled. */

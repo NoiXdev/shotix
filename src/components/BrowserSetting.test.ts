@@ -90,7 +90,9 @@ describe('BrowserSetting', () => {
     await flushPromises()
     await wrapper.get('[data-testid="browser-pick"]').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[role="alert"]').text()).toBe('the dialog could not be opened')
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'The selection failed: the dialog could not be opened',
+    )
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 

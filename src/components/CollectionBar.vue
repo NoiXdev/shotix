@@ -149,7 +149,7 @@ async function exportSelected() {
   try {
     await api.exportExchange(library.value, 'collection', selected.value.id)
   } catch (e) {
-    error.value = String(e)
+    error.value = t('exportFailed', { error: String(e) })
   }
 }
 
@@ -165,7 +165,7 @@ async function startImport() {
     if (result.conflict.kind === 'none') await applyImport(result, 'keep-both', false)
     else pendingImport.value = result
   } catch (e) {
-    error.value = String(e)
+    error.value = t('importFailed', { error: String(e) })
   }
 }
 
@@ -203,7 +203,7 @@ async function applyImport(result: ImportResult, choice: ImportChoice, link: boo
       selectCollection(next, imported.id)
     }
   } catch (e) {
-    error.value = String(e)
+    error.value = t('importFailed', { error: String(e) })
   }
 }
 

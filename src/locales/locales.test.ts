@@ -134,10 +134,18 @@ describe('catalogues', () => {
       'shotMessage',
       'quitApp',
       'ctrlKey',
+      'exportFailed',
+      'importFailed',
+      'loadListFailed',
+      'pickFailed',
+      'openFailed',
+      'cancelFailed',
+      'textFiles',
     ]
     for (const key of required) expect(messages.en, key).toHaveProperty(key)
-    // `more` became `advanced`.
+    // `more` became `advanced`; `usesPreset` was never shown.
     expect(messages.en).not.toHaveProperty('more')
+    expect(messages.en).not.toHaveProperty('usesPreset')
   })
 
   it('every message compiles and renders without leftover syntax', () => {

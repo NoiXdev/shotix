@@ -25,7 +25,6 @@ const pl: Messages = {
   deleteConfirm: 'Usunąć „{name}”? Tej operacji nie można cofnąć.',
   discardChanges: 'Odrzucić niezapisane zmiany?',
   discard: 'Odrzuć',
-  usesPreset: 'używa szablonu',
   ownSettings: 'własne ustawienia',
 
   // Save dialog
@@ -127,6 +126,15 @@ const pl: Messages = {
   updateText: 'Używasz wersji {current}.',
   updateAction: 'Pobierz',
   dismiss: 'Zamknij powiadomienie',
+
+  // Failed actions
+  exportFailed: 'Eksport nie powiódł się: {error}',
+  importFailed: 'Import nie powiódł się: {error}',
+  loadListFailed: 'Nie udało się wczytać listy: {error}',
+  pickFailed: 'Nie udało się dokonać wyboru: {error}',
+  openFailed: 'Nie udało się otworzyć: {error}',
+  cancelFailed: 'Nie udało się anulować: {error}',
+  textFiles: 'Pliki tekstowe',
 
   // App menu
   quitApp: 'Zakończ Shotix',

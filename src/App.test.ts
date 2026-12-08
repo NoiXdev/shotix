@@ -202,6 +202,22 @@ describe('App', () => {
     expect(api.ensureBrowser).not.toHaveBeenCalled()
   })
 
+  it('speaks the system language while the library loads, then the saved one', async () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE')
+    let loaded!: (result: LoadResult) => void
+    vi.mocked(api.loadLibrary).mockReturnValue(new Promise((r) => (loaded = r)))
+    const wrapper = mountI18n(App)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="run"]').text()).toContain('Screenshots machen')
+    expect(document.documentElement.lang).toBe('de')
+
+    loaded({ ...withLanguage('pl'), outcome: 'loaded' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="run"]').text()).toContain('Zrób zrzuty ekranu')
+    // Detecting the language is no choice of the user's: nothing is stored.
+    expect(useLibrary().lib.value!.language).toBe('pl')
+  })
+
   it('run disabled while a settings field is invalid', async () => {
     localStorage.setItem('shotix.advanced-open', '1')
     const wrapper = await mountApp()

@@ -25,7 +25,6 @@ const fr: Messages = {
   deleteConfirm: 'Supprimer «\u202f{name}\u202f»\u202f? Cette action est irréversible.',
   discardChanges: 'Abandonner les modifications non enregistrées\u202f?',
   discard: 'Abandonner',
-  usesPreset: 'utilise le préréglage',
   ownSettings: 'réglages personnalisés',
 
   // Save dialog
@@ -128,6 +127,15 @@ const fr: Messages = {
   updateText: 'Vous utilisez la version {current}.',
   updateAction: 'Télécharger',
   dismiss: 'Fermer la notification',
+
+  // Failed actions
+  exportFailed: 'L’exportation a échoué\u00a0: {error}',
+  importFailed: 'L’importation a échoué\u00a0: {error}',
+  loadListFailed: 'Impossible de charger la liste\u00a0: {error}',
+  pickFailed: 'La sélection a échoué\u00a0: {error}',
+  openFailed: 'Impossible d’ouvrir\u00a0: {error}',
+  cancelFailed: 'Impossible d’annuler\u00a0: {error}',
+  textFiles: 'Fichiers texte',
 
   // App menu
   quitApp: 'Quitter Shotix',

@@ -153,6 +153,10 @@ describe('RunPanel', () => {
     expect(api.reveal).toHaveBeenCalledWith('/pics/Shotix/shot-1.png')
     await wrapper.get('[data-testid="open-folder"]').trigger('click')
     expect(api.openFolder).toHaveBeenCalledWith('/pics/Shotix')
+    vi.mocked(api.openFolder).mockRejectedValueOnce('/pics/Shotix is no folder')
+    await wrapper.get('[data-testid="open-folder"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('Opening failed: /pics/Shotix is no folder')
 
     await wrapper.get('[data-testid="cancel"]').trigger('click')
     expect(api.cancelShoot).toHaveBeenCalledTimes(1)
@@ -220,7 +224,9 @@ describe('RunPanel', () => {
     vi.mocked(api.cancelShoot).mockRejectedValue('cannot cancel the run')
     await wrapper.get('[data-testid="cancel"]').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[role="alert"]').text()).toBe('cannot cancel the run')
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'The run could not be cancelled: cannot cancel the run',
+    )
   })
 
   it('Ctrl is Strg in German', async () => {
