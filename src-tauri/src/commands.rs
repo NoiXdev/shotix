@@ -104,6 +104,8 @@ pub async fn save_library(state: State<'_, AppState>, library: Library) -> Resul
                 .into(),
         );
     }
+    // Counted as work in progress, so closing the app waits for the save.
+    let _task = state.begin_task(false);
     let _saving = state.save_lock.lock().await;
     let path = state.paths.library.clone();
     tokio::task::spawn_blocking(move || library.save(&path))
@@ -655,6 +657,29 @@ mod tests {
         let saved = load_library(app.state()).await.unwrap();
         assert_eq!(saved.outcome, "loaded");
         assert!(saved.library.dismissed_update.is_some());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn exit_waits_for_a_save_in_progress() {
+        // `quit()` exits once `wait_idle` returns; a save under way must hold it.
+        let root = tempfile::tempdir().unwrap();
+        let app = app_with(root.path(), None);
+        let state = app.state::<AppState>();
+        let slow_disk = state.save_lock.lock().await;
+        let handle = app.handle().clone();
+        let save = tokio::spawn(async move {
+            let lib = Library::default_for(Path::new("/pics"));
+            save_library(handle.state(), lib).await
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(
+            !state.wait_idle(Duration::from_millis(100)).await,
+            "idle while a save is under way"
+        );
+        drop(slow_disk);
+        assert!(state.wait_idle(Duration::from_secs(5)).await);
+        save.await.unwrap().unwrap();
+        assert!(paths(root.path()).library.is_file());
     }
 
     #[tokio::test]

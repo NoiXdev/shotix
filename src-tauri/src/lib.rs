@@ -21,7 +21,8 @@ fn focus_main<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Cancels any run and download, waits for them to clean up, then exits.
+/// Cancels any run and download, waits for them to clean up and for a save
+/// in progress to finish, then exits.
 fn quit<R: Runtime>(app: &AppHandle<R>) {
     let state = app.state::<AppState>();
     if !state.begin_exit() {

@@ -61,7 +61,7 @@ pub struct AppState {
     shutdown: CancellationToken,
     /// Set once the app has started to exit.
     exiting: AtomicBool,
-    /// Number of runs and browser downloads in progress.
+    /// Number of runs, browser downloads and library saves in progress.
     active: watch::Sender<usize>,
 }
 
@@ -119,8 +119,8 @@ impl AppState {
         Ok(task)
     }
 
-    /// Background work that is not a run (a browser download): cancelled by
-    /// `shutdown()`, waited for by `wait_idle()`.
+    /// Work that is not a run (a browser download, a library save): its token
+    /// is cancelled by `shutdown()`, and `wait_idle()` waits for it.
     pub fn begin_task(&self, is_run: bool) -> Task<'_> {
         self.active.send_modify(|n| *n += 1);
         Task {
@@ -156,7 +156,7 @@ impl AppState {
         self.exiting.load(Ordering::SeqCst)
     }
 
-    /// Waits until no run or download is in progress, at most `limit`.
+    /// Waits until no run, download or save is in progress, at most `limit`.
     /// True when idle.
     pub async fn wait_idle(&self, limit: Duration) -> bool {
         let mut rx = self.active.subscribe();
@@ -170,7 +170,7 @@ impl AppState {
     }
 }
 
-/// A run or download in progress. Dropping it frees the run slot.
+/// A run, download or save in progress. Dropping a run frees the run slot.
 pub struct Task<'a> {
     state: &'a AppState,
     pub token: CancellationToken,
