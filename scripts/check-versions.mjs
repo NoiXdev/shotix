@@ -1,5 +1,5 @@
 // Checks that every place carrying the Shotix version agrees with package.json:
-// each workspace crate (as Cargo resolves it), its Cargo.lock entry, and
+// the root of package-lock.json, each workspace crate (as Cargo resolves it), its Cargo.lock entry, and
 // src-tauri/tauri.conf.json when that holds a version of its own rather than a
 // path to package.json. The release workflow sets all of them together; a
 // mismatch means a hand edit or a bump that missed a file.
@@ -23,8 +23,15 @@ function lockVersion(cargoLock, name) {
  * Every place that carries the version, as `{ where, version }`, package.json first.
  * `cargoPackages` are the workspace members from `cargo metadata --no-deps`.
  */
-export function collectVersions({ packageJson, tauriConf, cargoPackages, cargoLock }) {
-  const found = [{ where: 'package.json', version: packageJson.version }]
+export function collectVersions({ packageJson, packageLock, tauriConf, cargoPackages, cargoLock }) {
+  const found = [
+    { where: 'package.json', version: packageJson.version },
+    { where: 'package-lock.json (version)', version: packageLock.version ?? '(missing)' },
+    {
+      where: 'package-lock.json (packages[""].version)',
+      version: packageLock.packages?.['']?.version ?? '(missing)',
+    },
+  ]
   // Tauri reads the version from a file when the value is a path to one.
   if (tauriConf.version !== undefined && !tauriConf.version.endsWith('.json')) {
     found.push({ where: 'src-tauri/tauri.conf.json', version: tauriConf.version })
@@ -58,6 +65,7 @@ function main() {
   )
   const found = collectVersions({
     packageJson: readJson('package.json'),
+    packageLock: readJson('package-lock.json'),
     tauriConf: readJson('src-tauri/tauri.conf.json'),
     cargoPackages: metadata.packages,
     cargoLock: readFileSync(join(root, 'Cargo.lock'), 'utf8'),

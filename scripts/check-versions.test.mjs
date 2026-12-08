@@ -7,6 +7,7 @@ const lock = (entries) =>
 
 const inputs = (overrides = {}) => ({
   packageJson: { version: '1.2.0' },
+  packageLock: { version: '1.2.0', packages: { '': { version: '1.2.0' } } },
   tauriConf: { version: '../package.json' },
   cargoPackages: [
     { name: 'shotix-core', version: '1.2.0' },
@@ -21,9 +22,11 @@ const inputs = (overrides = {}) => ({
 })
 
 describe('collectVersions', () => {
-  it('lists package.json, every workspace crate and its lock entry', () => {
+  it('lists package.json, its lock, every workspace crate and its lock entry', () => {
     expect(collectVersions(inputs())).toEqual([
       { where: 'package.json', version: '1.2.0' },
+      { where: 'package-lock.json (version)', version: '1.2.0' },
+      { where: 'package-lock.json (packages[""].version)', version: '1.2.0' },
       { where: 'shotix-core (Cargo.toml)', version: '1.2.0' },
       { where: 'shotix-core (Cargo.lock)', version: '1.2.0' },
       { where: 'shotix-app (Cargo.toml)', version: '1.2.0' },
@@ -34,6 +37,14 @@ describe('collectVersions', () => {
   it('includes tauri.conf.json when it carries a version of its own', () => {
     const found = collectVersions(inputs({ tauriConf: { version: '1.1.0' } }))
     expect(found).toContainEqual({ where: 'src-tauri/tauri.conf.json', version: '1.1.0' })
+  })
+
+  it('reports a stale or missing root version in package-lock.json', () => {
+    const found = collectVersions(inputs({ packageLock: { version: '1.1.0', packages: {} } }))
+    expect(mismatches(found)).toEqual([
+      { where: 'package-lock.json (version)', version: '1.1.0' },
+      { where: 'package-lock.json (packages[""].version)', version: '(missing)' },
+    ])
   })
 
   it('reports a crate missing from the lock', () => {
@@ -51,6 +62,7 @@ describe('mismatches', () => {
     const found = collectVersions(
       inputs({
         packageJson: { version: '1.3.0' },
+        packageLock: { version: '1.3.0', packages: { '': { version: '1.3.0' } } },
         tauriConf: { version: '1.3.0' },
         cargoLock: lock([
           ['shotix-app', '1.3.0'],
