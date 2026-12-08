@@ -1,0 +1,13 @@
+[package]
+name = "shotix-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "shotix"
+path = "src/main.rs"
+
+[dependencies]
+shotix-core.workspace = true
