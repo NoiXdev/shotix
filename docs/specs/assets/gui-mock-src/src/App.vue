@@ -17,8 +17,8 @@ import {
     Switch,
     Textarea,
     UpdateNotice,
+    provideUiLabels,
 } from '@noix-dev/brix-vue';
-import { provideUiLabels } from '@noix-dev/brix-core';
 import { messages, type Lang } from './messages';
 
 const params = new URLSearchParams(location.search);

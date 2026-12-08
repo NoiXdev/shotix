@@ -8,7 +8,7 @@
 - `src-tauri/` (crate `shotix-app`, binary `shotix-app`) exposes a small set of Tauri commands over `shotix-core` and forwards engine events as the Tauri event `shotix://event`.
 - The Vue front end owns the in-memory `Library` and its pure operations in `src/lib/library.ts`, which are unit-tested. It persists through `save_library`.
 
-**Tech Stack:** Tauri 2.13, tauri-plugin-dialog/opener/single-instance, Vue 3.5, vue-i18n 11, @noix-dev/brix-{tokens,core,vue} 0.2, Tailwind CSS 4, Vite, TypeScript ~5.8, Vitest + @vue/test-utils + happy-dom, `@tauri-apps/api/mocks`.
+**Tech Stack:** Tauri 2.13, tauri-plugin-dialog/opener/single-instance, Vue 3.5, vue-i18n 11, @noix-dev/brix-{tokens,core,vue} ^1.0.0 (1.0 API: `provideUiLabels`/`useUiLabels` come from `@noix-dev/brix-vue`, not brix-core; `Dropdown` takes an `items: DropdownItem[]` prop), Tailwind CSS 4, Vite, TypeScript ~5.8, Vitest + @vue/test-utils + happy-dom, `@tauri-apps/api/mocks`.
 
 **Spec:** `docs/specs/2026-12-08-shotix-design.md`. Mockup: `docs/specs/assets/*.png`, reference source `docs/specs/assets/gui-mock-src/` (its `messages.ts` strings are the starting catalogue).
 
@@ -158,7 +158,7 @@ brand/                         mark, app icon source (Task 1)
 - Create: `src/i18n.ts`, `src/locales/{de,en,pl,fr}.ts`, `src/locales/locales.test.ts`
 
 **Interfaces:**
-- Produces: `i18n` instance; `detectLanguage(nav: string, saved?: string | null): 'de'|'en'|'pl'|'fr'`; `brixLabels(t)` → the `UiLabels` overrides for `UpdateNotice` (`updateTitle` = "Version {v} is out", `updateText` = "You are on {current}.", `updateReload` = "Download").
+- Produces: `i18n` instance; `detectLanguage(nav: string, saved?: string | null): 'de'|'en'|'pl'|'fr'`; `brixLabels(t)` → the `UiLabels` overrides for `UpdateNotice` (`updateTitle` = "Version {v} is out", `updateText` = "You are on {current}.", `updateReload` = "Download"). `provideUiLabels(() => ({ ...brixCatalogue(lang), ...brixLabels(t) }))` in `App.vue`: for `de`/`en`, `brixCatalogue` is `@noix-dev/brix-core/catalogues/{de,en}.json`; brix ships no `pl`/`fr` catalogue, so for those languages it is `{}`, and `brixLabels(t)` must also override every other brix label the app renders (for example close and aria labels), so no English leaks in. Test: `brix labels are localised in all four languages` (switching to `pl` or `fr` leaves no `DEFAULT_UI_LABELS` value in the rendered main window).
 - Catalogue: start from `docs/specs/assets/gui-mock-src/src/messages.ts` (all keys) and add:
   - `browser`, `browserBuiltin`, `browserOwn`, `browserDetected`, `browserInvalid`;
   - `setupError`, `retry`, `readOnlyNotice`, `recoveredNotice`;
