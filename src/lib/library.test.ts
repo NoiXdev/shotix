@@ -451,4 +451,25 @@ describe('useLibrary', () => {
     await changeAndWait(store)
     expect(store.saveError.value).toBe('cannot save the library: disk full')
   })
+
+  it('flush waits for a save already on its way', async () => {
+    loads('loaded')
+    let saved!: () => void
+    vi.mocked(api.saveLibrary).mockImplementation(
+      () => new Promise<boolean>((r) => (saved = () => r(true))),
+    )
+    const store = createLibrary()
+    await store.load()
+    await changeAndWait(store)
+    expect(api.saveLibrary).toHaveBeenCalledTimes(1)
+
+    let flushed = false
+    const flushing = store.flush().then(() => (flushed = true))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(flushed).toBe(false)
+    expect(api.saveLibrary).toHaveBeenCalledTimes(1)
+    saved()
+    await flushing
+    expect(flushed).toBe(true)
+  })
 })

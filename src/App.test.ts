@@ -6,9 +6,9 @@ import App from './App.vue'
 import AppHeader from './components/AppHeader.vue'
 import { BRIX_LABEL_KEYS, LANGUAGES, brixCatalogue, brixLabels, i18n, type Lang } from './i18n'
 import * as api from './lib/api'
-import type { LoadOutcome, LoadResult } from './lib/types'
+import type { LoadOutcome, LoadResult, Summary } from './lib/types'
 import { useLibrary } from './lib/useLibrary'
-import { mountI18n, testLibrary } from './test/fixtures'
+import { mountI18n, testLibrary, testSettings, testSummary } from './test/fixtures'
 
 vi.mock('./lib/api')
 
@@ -17,6 +17,11 @@ enableAutoUnmount(afterEach)
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(api.fitWindow).mockResolvedValue()
+  vi.mocked(api.onEngineEvent).mockResolvedValue(() => {})
+  vi.mocked(api.onCloseRequested).mockResolvedValue(() => {})
+  vi.mocked(api.ensureBrowser).mockResolvedValue('/data/browser/chrome')
+  vi.mocked(api.checkUpdate).mockResolvedValue(null)
+  vi.mocked(api.appVersion).mockResolvedValue('1.2.1')
   localStorage.clear()
   useLibrary().lib.value = null
 })
@@ -162,5 +167,170 @@ describe('App', () => {
       'Your changes could not be saved: cannot save the library: disk full',
     )
     useLibrary().saveError.value = null
+  })
+
+  it('run disabled while setup', async () => {
+    let ready!: (path: string) => void
+    vi.mocked(api.ensureBrowser).mockReturnValue(new Promise((r) => (ready = r)))
+    const wrapper = await mountApp()
+    expect(api.ensureBrowser).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('[data-testid="browser-setup"]').text()).toContain('Setting up the browser')
+    expect(wrapper.get('[data-testid="run"]').attributes('disabled')).toBeDefined()
+
+    ready('/data/browser/chrome')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="browser-setup"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="run"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('run disabled while the library loads', async () => {
+    vi.mocked(api.loadLibrary).mockReturnValue(new Promise(() => {}))
+    const wrapper = mountI18n(App)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="run"]').attributes('disabled')).toBeDefined()
+    expect(api.ensureBrowser).not.toHaveBeenCalled()
+  })
+
+  it('run disabled while a settings field is invalid', async () => {
+    localStorage.setItem('shotix.advanced-open', '1')
+    const wrapper = await mountApp()
+    const run = () => wrapper.get('[data-testid="run"]').attributes('disabled')
+    expect(run()).toBeUndefined()
+    await wrapper.get('#cookies').setValue('novalue')
+    expect(run()).toBeDefined()
+    await wrapper.get('#cookies').setValue('a=1')
+    expect(run()).toBeUndefined()
+    await wrapper.get('#wait').setValue('-5')
+    expect(run()).toBeDefined()
+
+    // Collapsed, the reason still shows.
+    await wrapper.get('[data-testid="advanced-toggle"]').trigger('click')
+    expect(wrapper.get('[data-testid="settings-warning"]').text()).toBe(
+      'Enter a whole number of milliseconds (0 or more).',
+    )
+  })
+
+  it('an own browser needs no set-up', async () => {
+    const library = testLibrary()
+    library.browser = { mode: 'custom', path: '/opt/chrome' }
+    vi.mocked(api.probeBrowser).mockResolvedValue('Chrome 131')
+    const wrapper = await mountApp({ library })
+    expect(api.ensureBrowser).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="browser-setup"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="run"]').attributes('disabled')).toBeUndefined()
+
+    // Back to the built-in browser, it is set up.
+    useLibrary().lib.value!.browser = { mode: 'builtin' }
+    await flushPromises()
+    expect(api.ensureBrowser).toHaveBeenCalledTimes(1)
+  })
+
+  it('a switch to the built-in browser during a run sets it up after the run', async () => {
+    const library = testLibrary()
+    library.browser = { mode: 'custom', path: '/opt/chrome' }
+    vi.mocked(api.probeBrowser).mockResolvedValue('Chrome 131')
+    let finish!: (s: Summary) => void
+    vi.mocked(api.runShoot).mockReturnValue(new Promise((r) => (finish = r)))
+    const wrapper = await mountApp({ library })
+    await wrapper.get('[data-testid="run"]').trigger('click')
+    useLibrary().lib.value!.browser = { mode: 'builtin' }
+    await flushPromises()
+    expect(api.ensureBrowser).not.toHaveBeenCalled()
+
+    finish(testSummary())
+    await flushPromises()
+    expect(api.ensureBrowser).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('[data-testid="run"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('setup_error_offers_retry', async () => {
+    vi.mocked(api.ensureBrowser).mockRejectedValueOnce('cannot provide the browser: offline')
+    const wrapper = await mountApp()
+    const box = wrapper.get('[data-testid="browser-setup"]')
+    expect(box.get('[role="alert"]').text()).toContain('The browser could not be set up.')
+    expect(wrapper.get('[data-testid="run"]').attributes('disabled')).toBeDefined()
+
+    await box.get('[data-testid="setup-retry"]').trigger('click')
+    await flushPromises()
+    expect(api.ensureBrowser).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="browser-setup"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="run"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('runs the working URLs with the working settings', async () => {
+    vi.mocked(api.runShoot).mockResolvedValue(testSummary())
+    const wrapper = await mountApp()
+    await wrapper.get('[data-testid="run"]').trigger('click')
+    await flushPromises()
+    expect(api.runShoot).toHaveBeenCalledWith(
+      ['https://example.com/', 'https://example.com/about/'],
+      testSettings(),
+    )
+    expect(wrapper.get('[data-testid="run-status"]').text()).toBe('4 of 4 images done')
+  })
+
+  it('keyboard shortcut starts run', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (X11; Linux x86_64)')
+    vi.mocked(api.runShoot).mockResolvedValue(testSummary())
+    await mountApp()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }))
+    await flushPromises()
+    expect(api.runShoot).toHaveBeenCalledTimes(1)
+    vi.restoreAllMocks()
+  })
+
+  it('update notice shows and dismiss persists version', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const release = { version: '1.3.0', url: 'https://example.com/releases/1.3.0' }
+      vi.mocked(api.checkUpdate).mockResolvedValue(release)
+      vi.mocked(api.openUrl).mockResolvedValue()
+      const wrapper = await mountApp()
+      expect(api.checkUpdate).toHaveBeenCalledTimes(1)
+      const notice = wrapper.get('[data-testid="update-notice"]')
+      expect(notice.get('[data-testid="update-title"]').text()).toBe('Version 1.3.0 is out')
+      expect(notice.get('[data-testid="update-text"]').text()).toBe('You are on 1.2.1.')
+
+      await notice.get('[data-testid="update-reload"]').trigger('click')
+      expect(api.openUrl).toHaveBeenCalledWith(release.url)
+
+      await notice.get('[data-testid="update-dismiss"]').trigger('click')
+      expect(wrapper.find('[data-testid="update-notice"]').exists()).toBe(false)
+      expect(useLibrary().lib.value!.dismissedUpdate).toBe('1.3.0')
+
+      // Checked again every 24 hours; a dismissed version stays away.
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
+      await flushPromises()
+      expect(api.checkUpdate).toHaveBeenCalledTimes(2)
+      expect(wrapper.find('[data-testid="update-notice"]').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('saves pending changes before the window closes', async () => {
+    let onClose: (() => Promise<void>) | undefined
+    vi.mocked(api.onCloseRequested).mockImplementation(async (cb) => {
+      onClose = cb
+      return () => {}
+    })
+    let saved!: () => void
+    vi.mocked(api.saveLibrary).mockImplementation(
+      () => new Promise<boolean>((r) => (saved = () => r(true))),
+    )
+    await mountApp()
+    useLibrary().lib.value!.working.urls = 'https://last-edit.test/'
+    await nextTick()
+
+    let closed = false
+    const closing = onClose!().then(() => (closed = true))
+    await flushPromises()
+    expect(api.saveLibrary).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(api.saveLibrary).mock.calls[0][0].working.urls).toBe('https://last-edit.test/')
+    // The window closes only once the save has reached the backend.
+    expect(closed).toBe(false)
+    saved()
+    await closing
+    expect(closed).toBe(true)
   })
 })

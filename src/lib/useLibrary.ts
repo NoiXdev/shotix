@@ -26,6 +26,8 @@ export function createLibrary() {
   )
 
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** Settles once every save started so far has. */
+  let saving: Promise<void> = Promise.resolve()
 
   async function load(): Promise<void> {
     const result = await api.loadLibrary()
@@ -35,18 +37,26 @@ export function createLibrary() {
     lib.value = result.library
   }
 
-  /** Saves now when a save is pending. */
-  async function flush(): Promise<void> {
-    if (timer === undefined) return
-    clearTimeout(timer)
-    timer = undefined
-    if (lib.value === null) return
+  async function save(library: Library): Promise<void> {
     try {
-      await api.saveLibrary(lib.value)
+      await api.saveLibrary(library)
       saveError.value = null
     } catch (e) {
       saveError.value = String(e)
     }
+  }
+
+  /**
+   * Saves now when a save is pending, and settles once every save has
+   * reached the backend: closing the window waits for it.
+   */
+  async function flush(): Promise<void> {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      timer = undefined
+      if (lib.value !== null) saving = Promise.all([saving, save(lib.value)]).then(() => {})
+    }
+    await saving
   }
 
   watch(

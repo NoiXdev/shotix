@@ -99,12 +99,16 @@ const fr: Messages = {
   invalidUrl: 'URL non valide\u00a0: {url}',
   noSize: 'Choisissez au moins une taille.',
   noTheme: 'Choisissez un thème de couleurs.',
+  runFailed: 'Impossible de faire les captures\u00a0: {error}',
+  shotMessage: '{shot}\u00a0: {message}',
 
   // First-run browser set-up
   browserTitle: 'Installation du navigateur',
   browserText: 'Uniquement au premier lancement. Ensuite, tout démarre immédiatement.',
   setupError: 'Impossible d’installer le navigateur.',
   retry: 'Réessayer',
+  megabytes: '{received} / {total}\u00a0Mo',
+  megabytesSoFar: '{received}\u00a0Mo',
 
   // Library notices
   readOnlyNotice:

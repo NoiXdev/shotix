@@ -39,6 +39,9 @@ const NAMED = {
   path: '/tmp/x',
   cookie: 'novalue',
   size: '390 × 774',
+  received: 64,
+  shot: 'about · 1520 · Light',
+  message: 'Timeout',
 }
 
 function use(lang: Lang) {
@@ -124,6 +127,9 @@ describe('catalogues', () => {
       'invalidWait',
       'removeSize',
       'importedNotOpened',
+      'runFailed',
+      'megabytes',
+      'megabytesSoFar',
     ]
     for (const key of required) expect(messages.en, key).toHaveProperty(key)
     // `more` became `advanced`.

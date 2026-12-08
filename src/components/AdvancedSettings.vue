@@ -28,6 +28,11 @@ import { useLibrary } from '../lib/useLibrary'
 import BrowserSetting from './BrowserSetting.vue'
 import SaveDialog from './SaveDialog.vue'
 
+/**
+ * Whether the wait or cookie field holds text that does not parse. The
+ * settings keep their last valid value meanwhile; runs wait until it is fixed.
+ */
+const invalid = defineModel<boolean>('invalid', { default: false })
 const { lib } = useLibrary()
 const { t } = useI18n()
 
@@ -166,6 +171,14 @@ function setCookies(text: string | number) {
     cookieError.value = t('invalidCookie', { cookie: parsed.invalid })
   }
 }
+
+/** The first field error, also shown while collapsed. */
+const fieldError = computed(() => cookieError.value ?? (waitError.value ? t('invalidWait') : null))
+watch(
+  () => fieldError.value !== null,
+  (v) => (invalid.value = v),
+  { immediate: true },
+)
 
 /** An empty key is no key (`null`), never `""`. */
 function setStorageKey(value: string | number) {
@@ -331,6 +344,14 @@ async function pickOut() {
     <div v-show="open" class="mt-4">
       <BrowserSetting v-model="library.browser" v-model:invalid="browserInvalid" />
     </div>
+    <p
+      v-if="!open && fieldError"
+      data-testid="settings-warning"
+      role="alert"
+      class="mt-2 text-xs text-destructive"
+    >
+      {{ fieldError }}
+    </p>
     <p
       v-if="!open && browserInvalid"
       data-testid="browser-warning"

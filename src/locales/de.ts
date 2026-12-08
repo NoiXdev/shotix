@@ -97,12 +97,16 @@ const de: Messages = {
   invalidUrl: 'Keine gültige URL: {url}',
   noSize: 'Wähle mindestens eine Größe.',
   noTheme: 'Wähle ein Farbschema.',
+  runFailed: 'Die Screenshots konnten nicht gemacht werden: {error}',
+  shotMessage: '{shot}: {message}',
 
   // First-run browser set-up
   browserTitle: 'Browser wird eingerichtet',
   browserText: 'Einmalig beim ersten Start. Danach geht es ohne Wartezeit.',
   setupError: 'Der Browser konnte nicht eingerichtet werden.',
   retry: 'Erneut versuchen',
+  megabytes: '{received} / {total}\u00a0MB',
+  megabytesSoFar: '{received}\u00a0MB',
 
   // Library notices
   readOnlyNotice:

@@ -207,4 +207,21 @@ describe('AdvancedSettings', () => {
     await nextTick()
     expect(document.body.textContent).toContain('This name is already taken.')
   })
+
+  it('reports an invalid wait or cookie field, also while collapsed', async () => {
+    useTestLibrary()
+    const wrapper = await mountOpen()
+    const invalid = () => wrapper.emitted<[boolean]>('update:invalid')?.at(-1)?.[0]
+    await wrapper.get('#cookies').setValue('novalue')
+    expect(invalid()).toBe(true)
+    await wrapper.get('#cookies').setValue('a=1')
+    expect(invalid()).toBe(false)
+    await wrapper.get('#wait').setValue('1.5')
+    expect(invalid()).toBe(true)
+
+    await wrapper.get('[data-testid="advanced-toggle"]').trigger('click')
+    expect(wrapper.get('[data-testid="settings-warning"]').text()).toBe(
+      'Enter a whole number of milliseconds (0 or more).',
+    )
+  })
 })

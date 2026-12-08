@@ -1,9 +1,13 @@
-// Fixtures for component tests: a small library and a mount helper with i18n.
+// Fixtures for component tests: a small library, a mount helper with i18n,
+// shots and stand-ins for animation frames and engine events. Tests that use
+// `captureEngineEvents` mock `../lib/api`.
 
 import { mount, type ComponentMountingOptions } from '@vue/test-utils'
+import { vi } from 'vitest'
 import type { Component } from 'vue'
 import { i18n } from '../i18n'
-import type { Library, Settings } from '../lib/types'
+import * as api from '../lib/api'
+import type { EngineEvent, Library, Settings, ShotInfo, Summary } from '../lib/types'
 import { useLibrary } from '../lib/useLibrary'
 
 export function testSettings(over: Partial<Settings> = {}): Settings {
@@ -74,4 +78,54 @@ export function mountI18n<C extends Component>(
     ...options,
     global: { ...options.global, plugins: [...(options.global?.plugins ?? []), i18n] },
   } as ComponentMountingOptions<C>)
+}
+
+/** A shot of `https://example.com/` at 1520 × 949, light, with `done` of `total` done. */
+export function testShot(done: number, total = 4, over: Partial<ShotInfo> = {}): ShotInfo {
+  return {
+    url: 'https://example.com/',
+    width: 1520,
+    height: 949,
+    theme: 'light',
+    file: `/pics/Shotix/shot-${done}.png`,
+    done,
+    total,
+    ...over,
+  }
+}
+
+export function testSummary(over: Partial<Summary> = {}): Summary {
+  return { total: 4, done: 4, failed: 0, out: '/pics/Shotix', aborted: false, ...over }
+}
+
+/**
+ * Replaces `requestAnimationFrame` until `vi.unstubAllGlobals()`; frames run
+ * only when the returned function is called.
+ */
+export function stubAnimationFrames(): () => void {
+  const frames = new Map<number, FrameRequestCallback>()
+  let next = 1
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    frames.set(next, cb)
+    return next++
+  })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
+  return () => {
+    const callbacks = [...frames.values()]
+    frames.clear()
+    for (const cb of callbacks) cb(0)
+  }
+}
+
+/**
+ * Makes the mocked `api.onEngineEvent` hand its callback over; the returned
+ * function sends an engine event to the latest listener.
+ */
+export function captureEngineEvents(): (event: EngineEvent) => void {
+  let listener: ((event: EngineEvent) => void) | undefined
+  vi.mocked(api.onEngineEvent).mockImplementation(async (cb) => {
+    listener = cb
+    return () => {}
+  })
+  return (event) => listener!(event)
 }

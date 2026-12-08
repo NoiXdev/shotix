@@ -1,19 +1,26 @@
 <script setup lang="ts">
-import { provideUiLabels } from '@noix-dev/brix-vue'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { UpdateNotice, provideUiLabels } from '@noix-dev/brix-vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AdvancedSettings from './components/AdvancedSettings.vue'
 import AppHeader from './components/AppHeader.vue'
+import BrowserSetupBox from './components/BrowserSetupBox.vue'
 import CollectionBar from './components/CollectionBar.vue'
+import RunPanel from './components/RunPanel.vue'
 import SizeChips from './components/SizeChips.vue'
 import ThemeChoice from './components/ThemeChoice.vue'
 import UrlField from './components/UrlField.vue'
 import { brixCatalogue, brixLabels, detectLanguage, i18n, type Lang } from './i18n'
 import * as api from './lib/api'
+import { urlList } from './lib/library'
+import { useRun } from './lib/run'
+import type { Release } from './lib/types'
 import { useLibrary } from './lib/useLibrary'
 
-const { lib, outcome, movedTo, loadError, saveError, load } = useLibrary()
+const { lib, outcome, movedTo, loadError, saveError, load, flush } = useLibrary()
 const { t } = useI18n()
+const run = useRun()
+const { state: runState, download, setupError, builtinReady } = run
 
 // Language: the saved choice, else the system's; a change is stored.
 const language = computed<Lang>({
@@ -31,6 +38,75 @@ watch(
 
 /** The versions the update notice names; the update check fills them in. */
 const updateVersions = ref({ v: '', current: '' })
+
+// Update check: on start and every 24 hours while open. The backend answers
+// only with a release the user should hear about; failures are silent.
+const UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000
+const release = shallowRef<Release | null>(null)
+let updateTimer: ReturnType<typeof setInterval> | undefined
+
+async function checkUpdate() {
+  try {
+    const latest = await api.checkUpdate()
+    if (latest) updateVersions.value = { v: latest.version, current: await api.appVersion() }
+    release.value = latest
+  } catch {
+    // Nothing the user can act on.
+  }
+}
+
+const updateAvailable = computed(
+  () =>
+    release.value !== null &&
+    lib.value !== null &&
+    lib.value.updateCheck &&
+    lib.value.dismissedUpdate !== release.value.version,
+)
+
+function openRelease() {
+  if (release.value) api.openUrl(release.value.url).catch(() => {})
+}
+
+/** Dismissed per version: the notice returns for the next one. */
+function dismissUpdate() {
+  if (lib.value && release.value) lib.value.dismissedUpdate = release.value.version
+}
+
+// Running
+/** Whether the wait or cookie field holds text that does not parse. */
+const settingsInvalid = ref(false)
+const browserReady = computed(() => lib.value?.browser.mode === 'custom' || builtinReady.value)
+const runDisabled = computed(
+  () =>
+    lib.value === null ||
+    settingsInvalid.value ||
+    !browserReady.value ||
+    runState.value === 'setup',
+)
+
+function startRun() {
+  if (runDisabled.value || !lib.value) return
+  void run.start(urlList(lib.value.working.urls), lib.value.working.settings)
+}
+
+/** The browser set-up box: on first launch, after a failure, or downloading for a run. */
+const showSetup = computed(
+  () =>
+    runState.value === 'setup' ||
+    (runState.value === 'setup-error' && lib.value?.browser.mode === 'builtin') ||
+    (runState.value === 'running' && download.value !== null),
+)
+
+// The built-in browser is provided as soon as it is the one runs use: once
+// the library has loaded, when the user switches back to it, and after a run
+// during which they did. A failed set-up waits for "Try again".
+watch(
+  () => [lib.value?.browser.mode, runState.value === 'running'] as const,
+  ([mode, running]) => {
+    const settled = runState.value === 'idle' || runState.value === 'done'
+    if (mode === 'builtin' && !running && settled && !builtinReady.value) void run.setup()
+  },
+)
 
 provideUiLabels(() => ({
   ...brixCatalogue(language.value),
@@ -66,6 +142,13 @@ function fit() {
   }, FIT_DELAY_MS)
 }
 
+// Edits of the last moments are saved before the window closes; the backend
+// then cancels runs and waits for the save. Capped, so closing never hangs.
+const CLOSE_SAVE_LIMIT_MS = 3000
+const stopCloseHandler = api.onCloseRequested(() =>
+  Promise.race([flush(), new Promise<void>((r) => setTimeout(r, CLOSE_SAVE_LIMIT_MS))]),
+)
+
 onMounted(async () => {
   if (typeof ResizeObserver !== 'undefined' && main.value) {
     observer = new ResizeObserver(fit)
@@ -73,11 +156,15 @@ onMounted(async () => {
   }
   await load()
   i18n.global.locale.value = detectLanguage(navigator.language, lib.value?.language)
+  void checkUpdate()
+  updateTimer = setInterval(() => void checkUpdate(), UPDATE_INTERVAL_MS)
 })
 
 onBeforeUnmount(() => {
   observer?.disconnect()
   clearTimeout(fitTimer)
+  clearInterval(updateTimer)
+  void stopCloseHandler.then((stop) => stop())
 })
 </script>
 
@@ -105,10 +192,18 @@ onBeforeUnmount(() => {
         {{ t('saveFailed', { error: saveError }) }}
       </p>
       <CollectionBar />
-      <UrlField v-model="lib.working.urls" />
+      <BrowserSetupBox
+        v-if="showSetup"
+        :download="download"
+        :error="runState === 'setup-error' ? setupError : null"
+        @retry="run.setup()"
+      />
+      <UrlField v-model="lib.working.urls" :disabled="runState === 'running'" />
       <SizeChips />
       <ThemeChoice v-model="lib.working.settings.themes" />
-      <AdvancedSettings />
+      <AdvancedSettings v-model:invalid="settingsInvalid" />
     </template>
+    <RunPanel :run="run" :disabled="runDisabled" @start="startRun" />
   </main>
+  <UpdateNotice :available="updateAvailable" @reload="openRelease" @dismiss="dismissUpdate" />
 </template>

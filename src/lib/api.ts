@@ -1,8 +1,12 @@
-// Typed wrappers for the Tauri commands in src-tauri/src/commands.rs. Every
-// command rejects with a message for the user.
+// Typed wrappers for the Tauri commands in src-tauri/src/commands.rs, and for
+// the few Tauri APIs the app uses directly. Every command rejects with a
+// message for the user.
 
+import { getVersion } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { openUrl as openExternal } from '@tauri-apps/plugin-opener'
 import type {
   EngineEvent,
   ExchangeFile,
@@ -114,4 +118,22 @@ export function checkUpdate(): Promise<Release | null> {
 
 export function onEngineEvent(cb: (event: EngineEvent) => void): Promise<UnlistenFn> {
   return listen<EngineEvent>(ENGINE_EVENT, (e) => cb(e.payload))
+}
+
+/** The app's own version. */
+export function appVersion(): Promise<string> {
+  return getVersion()
+}
+
+/** Opens a web page in the default browser. */
+export function openUrl(url: string): Promise<void> {
+  return openExternal(url)
+}
+
+/**
+ * Runs `cb` when the user closes the window; the window closes once it
+ * settles. The backend then cancels runs and waits for work in progress.
+ */
+export function onCloseRequested(cb: () => Promise<void>): Promise<UnlistenFn> {
+  return getCurrentWindow().onCloseRequested(() => cb())
 }

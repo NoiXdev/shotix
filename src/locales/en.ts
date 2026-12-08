@@ -97,12 +97,16 @@ const en = {
   invalidUrl: 'Not a valid URL: {url}',
   noSize: 'Choose at least one size.',
   noTheme: 'Choose a colour scheme.',
+  runFailed: 'The screenshots could not be taken: {error}',
+  shotMessage: '{shot}: {message}',
 
   // First-run browser set-up
   browserTitle: 'Setting up the browser',
   browserText: 'Only on first launch. After that it starts right away.',
   setupError: 'The browser could not be set up.',
   retry: 'Try again',
+  megabytes: '{received} / {total}\u00a0MB',
+  megabytesSoFar: '{received}\u00a0MB',
 
   // Library notices
   readOnlyNotice:

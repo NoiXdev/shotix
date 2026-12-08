@@ -99,12 +99,16 @@ const pl: Messages = {
   invalidUrl: 'Nieprawidłowy adres URL: {url}',
   noSize: 'Wybierz co najmniej jeden rozmiar.',
   noTheme: 'Wybierz schemat kolorów.',
+  runFailed: 'Nie udało się zrobić zrzutów ekranu: {error}',
+  shotMessage: '{shot}: {message}',
 
   // First-run browser set-up
   browserTitle: 'Przygotowywanie przeglądarki',
   browserText: 'Tylko przy pierwszym uruchomieniu. Później aplikacja startuje od razu.',
   setupError: 'Nie udało się przygotować przeglądarki.',
   retry: 'Spróbuj ponownie',
+  megabytes: '{received} / {total}\u00a0MB',
+  megabytesSoFar: '{received}\u00a0MB',
 
   // Library notices
   readOnlyNotice:
