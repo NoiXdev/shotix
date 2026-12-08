@@ -55,7 +55,7 @@ const NETWORK_QUIET: Duration = Duration::from_millis(500);
 const NETWORK_IDLE_MAX: Duration = Duration::from_secs(15);
 const SETTLE_DELAY_MS: u64 = 800;
 /// Upper bound for closing a shot's page.
-const PAGE_CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
+const PAGE_CLOSE_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Everything a shot needs besides its URL; shared by the shots of one context.
 pub(crate) struct ShotSetup<'a> {

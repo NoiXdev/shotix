@@ -49,6 +49,9 @@ const COMMAND_TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_COMMAND_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
 /// Grace period for the browser to exit after `Browser.close`.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
+/// The same after a cancel, when the browser may already be gone (Ctrl+C in a
+/// terminal interrupts it too) and the run must end quickly.
+const ABORT_CLOSE_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Captures `job` with the browser at `browser`, reporting progress to `on_event`.
 ///
@@ -172,13 +175,21 @@ pub async fn shoot(
                     }
                 }
 
-                if let Ok(id) = context {
+                // After a cancel, closing the browser below disposes of it.
+                if let Ok(id) = context
+                    && !cancel.is_cancelled()
+                {
                     let dispose = session.browser.dispose_browser_context(id);
                     let _ = tokio::time::timeout(CLOSE_TIMEOUT, dispose).await;
                 }
             }
         }
-        session.close().await;
+        let grace = if cancel.is_cancelled() {
+            ABORT_CLOSE_TIMEOUT
+        } else {
+            CLOSE_TIMEOUT
+        };
+        session.close(grace).await;
     }
 
     summary.aborted = cancel.is_cancelled();
@@ -287,9 +298,10 @@ impl Session {
         }
     }
 
-    async fn close(mut self) {
+    /// Closes the browser, killing it unless it has exited within `grace`.
+    async fn close(mut self, grace: Duration) {
         let browser = &mut self.browser;
-        let closed = tokio::time::timeout(CLOSE_TIMEOUT, async {
+        let closed = tokio::time::timeout(grace, async {
             browser.close().await.is_ok() && browser.wait().await.is_ok()
         })
         .await
