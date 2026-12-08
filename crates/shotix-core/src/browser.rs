@@ -87,10 +87,24 @@ pub struct Progress {
     pub total: Option<u64>,
 }
 
+/// Connect and per-read timeouts of the browser download. There is no total
+/// timeout: a slow but steady connection may take as long as it needs.
+#[derive(Clone, Copy, Debug)]
+struct Timeouts {
+    connect: std::time::Duration,
+    read: std::time::Duration,
+}
+
+const DOWNLOAD_TIMEOUTS: Timeouts = Timeouts {
+    connect: std::time::Duration::from_secs(30),
+    read: std::time::Duration::from_secs(60),
+};
+
 /// Downloads `url` into `zip_path`, failing unless the byte count matches Content-Length.
 async fn download(
     url: &str,
     zip_path: &Path,
+    timeouts: Timeouts,
     on_progress: &(impl Fn(Progress) + Send + Sync),
     cancel: &CancellationToken,
 ) -> Result<(), BrowserError> {
@@ -98,8 +112,12 @@ async fn download(
     use tokio::io::AsyncWriteExt;
 
     crate::net::install_crypto_provider();
+    let client = reqwest::Client::builder()
+        .connect_timeout(timeouts.connect)
+        .read_timeout(timeouts.read)
+        .build()?;
     let resp = tokio::select! {
-        r = reqwest::get(url) => r?,
+        r = client.get(url).send() => r?,
         _ = cancel.cancelled() => return Err(BrowserError::Cancelled),
     };
     if !resp.status().is_success() {
@@ -197,6 +215,7 @@ pub async fn ensure_builtin(
         download(
             &download_url(base, CHROME_VERSION, platform),
             &zip_path,
+            DOWNLOAD_TIMEOUTS,
             &on_progress,
             cancel,
         )
@@ -385,6 +404,8 @@ mod tests {
         Truncated,
         Corrupt,
         Stall,
+        /// The archive in small pieces, 100 ms apart.
+        Trickle,
     }
 
     #[derive(Clone)]
@@ -430,6 +451,19 @@ mod tests {
                 .chain(futures_util::stream::pending());
                 Response::builder()
                     .header(header::CONTENT_LENGTH, zip.len())
+                    .body(Body::from_stream(stream))
+                    .unwrap()
+            }
+            Mode::Trickle => {
+                let len = zip.len();
+                let pieces: Vec<Vec<u8>> =
+                    zip.chunks(len.div_ceil(8)).map(<[u8]>::to_vec).collect();
+                let stream = futures_util::stream::iter(pieces).then(|piece| async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    Ok::<_, std::io::Error>(axum::body::Bytes::from(piece))
+                });
+                Response::builder()
+                    .header(header::CONTENT_LENGTH, len)
                     .body(Body::from_stream(stream))
                     .unwrap()
             }
@@ -580,6 +614,60 @@ mod tests {
         .expect("cancel must stop the download");
         assert!(matches!(res, Err(BrowserError::Cancelled)), "{res:?}");
         assert!(!root.path().join(CHROME_VERSION).exists());
+    }
+
+    #[test]
+    fn download_timeouts_bound_connect_and_each_read() {
+        assert_eq!(
+            DOWNLOAD_TIMEOUTS.connect,
+            std::time::Duration::from_secs(30)
+        );
+        assert_eq!(DOWNLOAD_TIMEOUTS.read, std::time::Duration::from_secs(60));
+    }
+
+    fn short_timeouts() -> Timeouts {
+        Timeouts {
+            connect: std::time::Duration::from_secs(2),
+            read: std::time::Duration::from_millis(400),
+        }
+    }
+
+    #[tokio::test]
+    async fn stalled_download_times_out() {
+        let (base, server) = start().await;
+        server.set(Mode::Stall);
+        let dir = tempfile::tempdir().unwrap();
+        let res = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            download(
+                &base,
+                &dir.path().join("x.zip"),
+                short_timeouts(),
+                &|_| {},
+                &token(),
+            ),
+        )
+        .await
+        .expect("the read timeout must end a stalled download");
+        assert!(matches!(res, Err(BrowserError::Http(_))), "{res:?}");
+    }
+
+    #[tokio::test]
+    async fn slow_but_steady_download_is_not_cut_off() {
+        // 8 pieces 100 ms apart take longer than the 400 ms read timeout in
+        // total, but no single read waits that long.
+        let (base, server) = start().await;
+        server.set(Mode::Trickle);
+        let dir = tempfile::tempdir().unwrap();
+        let res = download(
+            &base,
+            &dir.path().join("x.zip"),
+            short_timeouts(),
+            &|_| {},
+            &token(),
+        )
+        .await;
+        assert!(res.is_ok(), "{res:?}");
     }
 
     #[tokio::test]

@@ -21,8 +21,19 @@ pub enum UrlError {
     },
 }
 
+/// True when `input` starts with `http://` or `https://`, in any case
+/// (like `shoot.mjs`'s `/^https?:\/\//i`).
+fn has_http_scheme(input: &str) -> bool {
+    let starts = |prefix: &str| {
+        input
+            .get(..prefix.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+    };
+    starts("http://") || starts("https://")
+}
+
 fn parse(input: &str) -> Result<Url, UrlError> {
-    let full = if input.starts_with("http://") || input.starts_with("https://") {
+    let full = if has_http_scheme(input) {
         input.to_string()
     } else {
         format!("https://{input}")
@@ -37,7 +48,7 @@ pub fn collect_urls(inputs: &[String]) -> Result<Vec<Url>, UrlError> {
     let mut urls = Vec::new();
     for input in inputs {
         let input = input.trim();
-        if input.starts_with("http://") || input.starts_with("https://") {
+        if has_http_scheme(input) {
             urls.push(parse(input)?);
         } else if Path::new(input).is_file() {
             let text = std::fs::read_to_string(input).map_err(|source| UrlError::Io {
@@ -175,6 +186,19 @@ mod tests {
             urls.iter().map(|u| u.as_str()).collect::<Vec<_>>(),
             ["https://a.test/", "https://b.test/x"]
         );
+    }
+
+    #[test]
+    fn scheme_prefix_is_case_insensitive() {
+        let urls = collect_urls(&["HTTPS://A.test/x".into(), "Http://b.test/".into()]).unwrap();
+        assert_eq!(
+            urls.iter().map(|u| u.as_str()).collect::<Vec<_>>(),
+            ["https://a.test/x", "http://b.test/"]
+        );
+        let f = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(f.path(), "HTTP://c.test/\n").unwrap();
+        let urls = collect_urls(&[f.path().to_string_lossy().into()]).unwrap();
+        assert_eq!(urls[0].as_str(), "http://c.test/");
     }
 
     #[test]
