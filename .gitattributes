@@ -1,0 +1,4 @@
+# LF everywhere, on every checkout. `npm run notices:check` compares
+# THIRD-PARTY-NOTICES.md byte for byte, so a CRLF checkout on Windows would
+# otherwise report it as stale.
+* text=auto eol=lf
