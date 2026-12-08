@@ -48,12 +48,20 @@ impl From<ThemeArg> for Theme {
 
 /// Full-page screenshots of websites at several viewport sizes, light and dark.
 #[derive(Parser, Debug, Default)]
-#[command(name = "shotix", version, about)]
+#[command(
+    name = "shotix",
+    version,
+    about,
+    after_help = "Explicit flags override the values of --collection and --preset. \
+                  List flags (--sizes, --widths, --theme, --hide, --cookie) replace \
+                  those lists; they do not add to them."
+)]
 pub struct Args {
     /// URLs, or text files with one URL per line.
     #[arg(value_name = "URL|FILE")]
     pub inputs: Vec<String>,
-    /// Viewports as WIDTHxHEIGHT, comma separated [default: 1520x949,390x774].
+    /// Viewports as WIDTHxHEIGHT, comma separated; replaces the preset's sizes
+    /// [default: 1520x949,390x774].
     #[arg(
         long,
         value_delimiter = ',',
@@ -61,7 +69,8 @@ pub struct Args {
         conflicts_with = "widths"
     )]
     pub sizes: Option<Vec<String>>,
-    /// Widths instead of --sizes; the height comes from --height.
+    /// Widths instead of --sizes, comma separated; replaces the preset's sizes.
+    /// The height comes from --height.
     #[arg(long, value_delimiter = ',', value_name = "LIST")]
     pub widths: Option<Vec<u32>>,
     /// Viewport height for --widths [default: 900].
@@ -70,19 +79,25 @@ pub struct Args {
     /// Device pixel ratio [default: 1].
     #[arg(long, value_name = "N")]
     pub dpr: Option<f64>,
-    /// Colour scheme(s), comma separated [default: light].
+    /// Colour scheme(s), comma separated; replaces the preset's themes
+    /// [default: light].
     #[arg(long, value_delimiter = ',', value_name = "LIST")]
     pub theme: Option<Vec<ThemeArg>>,
     /// Output folder [default: ./shots].
     #[arg(long, value_name = "DIR")]
     pub out: Option<PathBuf>,
     /// Touch/mobile emulation for widths below 768.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "no_mobile")]
     pub mobile: bool,
-    /// Hide extra elements by CSS selector (repeatable).
+    /// No touch/mobile emulation, even if the preset turns it on.
+    #[arg(long)]
+    pub no_mobile: bool,
+    /// Hide extra elements by CSS selector (repeatable); replaces the preset's
+    /// selectors.
     #[arg(long, value_name = "SEL")]
     pub hide: Vec<String>,
-    /// Cookie to set before loading, NAME=VALUE (repeatable).
+    /// Cookie to set before loading, NAME=VALUE (repeatable); replaces the
+    /// preset's cookies.
     #[arg(long, value_name = "NAME=VALUE")]
     pub cookie: Vec<String>,
     /// localStorage key that receives the chosen theme.
@@ -119,15 +134,23 @@ fn exchange(path: &Path) -> Result<ExchangeBody, CliError> {
     }
 }
 
-fn need_library<'a>(lib: Option<&'a Library>, what: &str) -> Result<&'a Library, CliError> {
-    lib.ok_or_else(|| CliError::Runtime(format!("no library available to look up the {what}")))
+/// The library for looking up the `what` named `name`.
+fn lookup<'a>(
+    library: &impl Fn() -> Result<&'a Library, CliError>,
+    what: &str,
+    name: &str,
+) -> Result<&'a Library, CliError> {
+    library().map_err(|e| CliError::Runtime(format!("cannot look up the {what} `{name}`: {e}")))
 }
 
 impl Args {
     /// Merges defaults, collection/preset and explicit flags into a job.
     ///
-    /// `lib` is only consulted for names given to `--collection` or `--preset`.
-    pub fn into_job(self, lib: Option<&Library>) -> Result<Job, CliError> {
+    /// `library` is only called for names given to `--collection` or `--preset`.
+    pub fn into_job<'a>(
+        self,
+        library: impl Fn() -> Result<&'a Library, CliError>,
+    ) -> Result<Job, CliError> {
         let mut settings = Settings::default();
         let mut inputs: Vec<String> = Vec::new();
 
@@ -146,7 +169,7 @@ impl Args {
                     }
                 }
             } else {
-                need_library(lib, "preset")?
+                lookup(&library, "preset", value)?
                     .find_preset_by_name(value)
                     .map(|p| p.settings.clone())
                     .ok_or_else(|| CliError::Runtime(format!("preset `{value}` not found")))?
@@ -165,7 +188,7 @@ impl Args {
                     }
                 }
             } else {
-                let lib = need_library(lib, "collection")?;
+                let lib = lookup(&library, "collection", value)?;
                 let c = lib
                     .find_collection_by_name(value)
                     .ok_or_else(|| CliError::Runtime(format!("collection `{value}` not found")))?;
@@ -198,6 +221,9 @@ impl Args {
         }
         if self.mobile {
             settings.mobile = true;
+        }
+        if self.no_mobile {
+            settings.mobile = false;
         }
         if !self.hide.is_empty() {
             settings.hide = self.hide;
@@ -235,6 +261,11 @@ mod tests {
         Args::try_parse_from(std::iter::once("shotix").chain(args.iter().copied())).unwrap()
     }
 
+    /// For runs that must not read the library at all.
+    fn no_library<'a>() -> Result<&'a Library, CliError> {
+        panic!("the library must not be read")
+    }
+
     fn write(dir: &Path, name: &str, json: &str) -> String {
         let p = dir.join(name);
         std::fs::write(&p, json).unwrap();
@@ -243,7 +274,7 @@ mod tests {
 
     #[test]
     fn defaults_without_flags() {
-        let job = parse(&["https://a.test/"]).into_job(None).unwrap();
+        let job = parse(&["https://a.test/"]).into_job(no_library).unwrap();
         assert_eq!(job.settings, Settings::default());
         assert_eq!(job.urls.len(), 1);
     }
@@ -257,12 +288,12 @@ mod tests {
             r#"{"schema":1,"kind":"preset","name":"p","settings":{"dpr":2,"mobile":true}}"#,
         );
         let job = parse(&["https://a.test/", "--preset", &preset])
-            .into_job(None)
+            .into_job(no_library)
             .unwrap();
         assert_eq!(job.settings.dpr, 2.0);
         assert!(job.settings.mobile);
         let job = parse(&["https://a.test/", "--preset", &preset, "--dpr", "3"])
-            .into_job(None)
+            .into_job(no_library)
             .unwrap();
         assert_eq!(job.settings.dpr, 3.0);
         assert!(job.settings.mobile);
@@ -271,11 +302,11 @@ mod tests {
     #[test]
     fn widths_use_height() {
         let job = parse(&["https://a.test/", "--widths", "1920,390", "--height", "800"])
-            .into_job(None)
+            .into_job(no_library)
             .unwrap();
         assert_eq!(job.settings.sizes, ["1920x800", "390x800"]);
         let job = parse(&["https://a.test/", "--widths", "1920"])
-            .into_job(None)
+            .into_job(no_library)
             .unwrap();
         assert_eq!(job.settings.sizes, ["1920x900"]);
     }
@@ -290,7 +321,7 @@ mod tests {
     fn preset_file_example() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/example.shotix.json");
         let job = parse(&["https://a.test/", "--preset", path.to_str().unwrap()])
-            .into_job(None)
+            .into_job(no_library)
             .unwrap();
         assert_eq!(job.settings.cookies.len(), 1);
         assert_eq!(job.settings.cookies[0].name, "intro_seen");
@@ -308,7 +339,7 @@ mod tests {
             preset_id: Some("standard".into()),
         });
         let job = parse(&["https://a.test/", "--collection", "Site"])
-            .into_job(Some(&lib))
+            .into_job(|| Ok(&lib))
             .unwrap();
         let urls: Vec<_> = job.urls.iter().map(|u| u.as_str()).collect();
         assert_eq!(urls, ["https://c.test/x", "https://a.test/"]);
@@ -319,7 +350,7 @@ mod tests {
     #[test]
     fn unknown_names_are_runtime_errors_and_wrong_kind_is_usage() {
         let lib = Library::default_for(Path::new("/tmp"));
-        let e = parse(&["--collection", "nope"]).into_job(Some(&lib));
+        let e = parse(&["--collection", "nope"]).into_job(|| Ok(&lib));
         assert!(matches!(e, Err(CliError::Runtime(m)) if m.contains("nope")));
         let dir = tempfile::tempdir().unwrap();
         let preset = write(
@@ -327,7 +358,7 @@ mod tests {
             "p.json",
             r#"{"schema":1,"kind":"preset","name":"p","settings":{}}"#,
         );
-        let e = parse(&["--collection", &preset]).into_job(Some(&lib));
+        let e = parse(&["--collection", &preset]).into_job(|| Ok(&lib));
         assert!(matches!(e, Err(CliError::Usage(_))));
     }
 
@@ -345,9 +376,73 @@ mod tests {
             r#"{"schema":1,"kind":"preset","name":"p","settings":{"dpr":4}}"#,
         );
         let job = parse(&["--collection", &c, "--preset", &p])
-            .into_job(None)
+            .into_job(no_library)
             .unwrap();
         assert_eq!(job.urls.len(), 1);
         assert_eq!(job.settings.dpr, 4.0);
+    }
+
+    #[test]
+    fn unreadable_library_is_an_error_only_for_names() {
+        let broken = || Err(CliError::Runtime("cannot use the library: broken".into()));
+        let e = parse(&["--preset", "Standard"]).into_job(broken);
+        assert!(matches!(e, Err(CliError::Runtime(m)) if m.contains("broken")));
+        let e = parse(&["--collection", "Site"]).into_job(broken);
+        assert!(matches!(e, Err(CliError::Runtime(m)) if m.contains("broken")));
+        assert!(parse(&["https://a.test/"]).into_job(broken).is_ok());
+    }
+
+    #[test]
+    fn preset_file_out_is_honoured_and_defaults_to_shots() {
+        let dir = tempfile::tempdir().unwrap();
+        let with_out = write(
+            dir.path(),
+            "with.json",
+            r#"{"schema":1,"kind":"preset","name":"p","settings":{"out":"/elsewhere"}}"#,
+        );
+        let without = write(
+            dir.path(),
+            "without.json",
+            r#"{"schema":1,"kind":"preset","name":"p","settings":{"dpr":2}}"#,
+        );
+        let job = parse(&["https://a.test/", "--preset", &with_out])
+            .into_job(no_library)
+            .unwrap();
+        assert_eq!(job.settings.out, Path::new("/elsewhere"));
+        let job = parse(&["https://a.test/", "--preset", &without])
+            .into_job(no_library)
+            .unwrap();
+        assert_eq!(job.settings.out, Path::new("./shots"));
+    }
+
+    #[test]
+    fn no_mobile_overrides_the_preset() {
+        let dir = tempfile::tempdir().unwrap();
+        let preset = write(
+            dir.path(),
+            "p.json",
+            r#"{"schema":1,"kind":"preset","name":"p","settings":{"mobile":true}}"#,
+        );
+        let job = parse(&["https://a.test/", "--preset", &preset, "--no-mobile"])
+            .into_job(no_library)
+            .unwrap();
+        assert!(!job.settings.mobile);
+        assert!(Args::try_parse_from(["shotix", "--mobile", "--no-mobile"]).is_err());
+    }
+
+    #[test]
+    fn help_says_list_flags_replace_preset_values() {
+        use clap::CommandFactory;
+        let help = Args::command().render_long_help().to_string();
+        for flag in ["--sizes", "--theme", "--hide", "--cookie"] {
+            let line = help
+                .lines()
+                .skip_while(|l| !l.trim_start().starts_with(flag))
+                .take(3)
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert!(line.contains("replaces"), "{flag}: {line}");
+        }
+        assert!(help.contains("--no-mobile"));
     }
 }
