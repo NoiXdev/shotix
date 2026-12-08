@@ -17,11 +17,11 @@ tokio = { workspace = true, features = ["signal"] }
 tokio-util.workspace = true
 serde_json.workspace = true
 dirs.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 assert_cmd.workspace = true
 tempfile.workspace = true
 axum.workspace = true
 serde_json.workspace = true
-url.workspace = true
 shotix-core.workspace = true

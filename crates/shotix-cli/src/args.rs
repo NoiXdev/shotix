@@ -7,7 +7,8 @@ use shotix_core::engine::Job;
 use shotix_core::exchange::{ExchangeBody, ExchangeError, read_exchange};
 use shotix_core::library::Library;
 use shotix_core::settings::{Settings, SettingsError, Theme, parse_cookie};
-use shotix_core::urls::{UrlError, collect_urls};
+use shotix_core::urls::{UrlError, collect_urls, parse_url};
+use url::Url;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CliError {
@@ -134,6 +135,40 @@ fn exchange(path: &Path) -> Result<ExchangeBody, CliError> {
     }
 }
 
+/// True for an entry that names a local file rather than a host: a path from
+/// the root, home or current folder, a drive, a network share or a `file:` URL.
+fn is_local_path(entry: &str) -> bool {
+    let bytes = entry.as_bytes();
+    let drive = bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'/' | b'\\');
+    drive
+        || entry.starts_with(['/', '\\', '~', '.'])
+        || entry
+            .get(..5)
+            .is_some_and(|head| head.eq_ignore_ascii_case("file:"))
+}
+
+/// The URLs of a collection. Unlike the command line's inputs, an entry is
+/// never read as a URL file: a collection may come from an import, and must
+/// not make a run read local files. Blank entries are skipped, as in the app.
+fn collection_urls(entries: &[String]) -> Result<Vec<Url>, CliError> {
+    entries
+        .iter()
+        .map(|entry| entry.trim())
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| {
+            if is_local_path(entry) {
+                return Err(CliError::Usage(format!(
+                    "collection entry `{entry}` is not a URL"
+                )));
+            }
+            Ok(parse_url(entry)?)
+        })
+        .collect()
+}
+
 /// The library for looking up the `what` named `name`.
 fn lookup<'a>(
     library: &impl Fn() -> Result<&'a Library, CliError>,
@@ -152,7 +187,7 @@ impl Args {
         library: impl Fn() -> Result<&'a Library, CliError>,
     ) -> Result<Job, CliError> {
         let mut settings = Settings::default();
-        let mut inputs: Vec<String> = Vec::new();
+        let mut collection: Vec<Url> = Vec::new();
 
         let mut preset_settings: Option<Settings> = None;
         let mut collection_settings: Option<Settings> = None;
@@ -194,15 +229,13 @@ impl Args {
                     .ok_or_else(|| CliError::Runtime(format!("collection `{value}` not found")))?;
                 (c.urls.clone(), lib.effective_settings(c))
             };
-            inputs.extend(urls);
+            collection = collection_urls(&urls)?;
             collection_settings = Some(s);
         }
 
         if let Some(s) = preset_settings.or(collection_settings) {
             settings = s;
         }
-
-        inputs.extend(self.inputs);
 
         if let Some(widths) = self.widths {
             let height = self.height.unwrap_or(900);
@@ -247,7 +280,8 @@ impl Args {
 
         settings.expand_out_home();
         settings.validate().map_err(CliError::Usage)?;
-        let urls = collect_urls(&inputs)?;
+        let mut urls = collection;
+        urls.extend(collect_urls(&self.inputs)?);
         Ok(Job { urls, settings })
     }
 }
@@ -367,6 +401,88 @@ mod tests {
         assert_eq!(urls, ["https://c.test/x", "https://a.test/"]);
         assert_eq!(job.settings.themes.len(), 2); // from the standard preset
         assert!(job.settings.mobile);
+    }
+
+    fn library_with(urls: &[&str]) -> Library {
+        let mut lib = Library::default_for(Path::new("/tmp"));
+        lib.collections.push(shotix_core::library::Collection {
+            id: "c".into(),
+            name: "Site".into(),
+            urls: urls.iter().map(|u| u.to_string()).collect(),
+            settings: None,
+            preset_id: Some("standard".into()),
+        });
+        lib
+    }
+
+    #[test]
+    fn collection_entries_are_urls_never_files() {
+        // A collection (an imported one, say) naming a local file must not
+        // make the run read it: only the command line may name URL files.
+        let dir = tempfile::tempdir().unwrap();
+        let list = dir.path().join("list.txt");
+        std::fs::write(&list, "https://from-the-file.test/\n").unwrap();
+        let list = list.to_string_lossy().into_owned();
+
+        let lib = library_with(&["https://c.test/", &list]);
+        let e = parse(&["--collection", "Site"]).into_job(|| Ok(&lib));
+        assert!(
+            matches!(&e, Err(CliError::Usage(m)) if m.contains(&list) && !m.contains("from-the-file")),
+            "{e:?}"
+        );
+
+        let file = write(
+            dir.path(),
+            "c.json",
+            &format!(
+                r#"{{"schema":1,"kind":"collection","name":"c","urls":[{}],"settings":{{}},"presetName":null}}"#,
+                serde_json::to_string(&list).unwrap()
+            ),
+        );
+        let e = parse(&["--collection", &file]).into_job(no_library);
+        assert!(
+            matches!(&e, Err(CliError::Usage(m)) if m.contains(&list)),
+            "{e:?}"
+        );
+
+        for entry in [
+            "~/list.txt",
+            "./list.txt",
+            "../list.txt",
+            r"C:\list.txt",
+            "d:/list.txt",
+            r"\\server\list.txt",
+            "file:///tmp/list.txt",
+        ] {
+            let lib = library_with(&[entry]);
+            let e = parse(&["--collection", "Site"]).into_job(|| Ok(&lib));
+            assert!(
+                matches!(&e, Err(CliError::Usage(m)) if m.contains(entry)),
+                "{entry}: {e:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn collection_entries_parse_as_the_app_parses_them() {
+        // `https://` is assumed, blank entries are skipped, the command line
+        // follows the collection; an invalid entry is named.
+        let lib = library_with(&["c.test/x", "  ", "HTTP://d.test/"]);
+        let job = parse(&["https://a.test/", "--collection", "Site"])
+            .into_job(|| Ok(&lib))
+            .unwrap();
+        let urls: Vec<_> = job.urls.iter().map(|u| u.as_str()).collect();
+        assert_eq!(
+            urls,
+            ["https://c.test/x", "http://d.test/", "https://a.test/"]
+        );
+
+        let lib = library_with(&["exa mple.test"]);
+        let e = parse(&["--collection", "Site"]).into_job(|| Ok(&lib));
+        assert!(
+            matches!(&e, Err(CliError::Usage(m)) if m.contains("exa mple.test")),
+            "{e:?}"
+        );
     }
 
     #[test]
