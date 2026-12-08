@@ -1373,28 +1373,29 @@ mod tests {
         );
     }
 
-    /// The browser of the capture tests; never downloaded here.
-    fn test_browser() -> PathBuf {
-        if let Some(path) = std::env::var_os("SHOTIX_TEST_CHROME").filter(|p| !p.is_empty()) {
-            return PathBuf::from(path);
-        }
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../target/test-browser")
-            .join(CHROME_VERSION)
-            .join(
-                Platform::current()
-                    .expect("supported platform")
-                    .executable(),
-            );
-        assert!(
-            path.is_file(),
-            "test browser missing at {}. Download it once with \
-             `cargo test -p shotix-core --test capture -- --test-threads=1` \
-             (the capture tests fetch chrome-headless-shell {CHROME_VERSION} into target/test-browser), \
-             or set SHOTIX_TEST_CHROME to a chrome-headless-shell binary",
-            path.display()
-        );
-        path
+    /// The browser under test, shared with the capture tests:
+    /// `SHOTIX_TEST_CHROME`, or the pinned chrome-headless-shell downloaded once
+    /// into `<workspace>/target/test-browser`.
+    async fn test_browser() -> PathBuf {
+        static BROWSER: tokio::sync::OnceCell<PathBuf> = tokio::sync::OnceCell::const_new();
+        BROWSER
+            .get_or_init(|| async {
+                if let Some(path) = std::env::var_os("SHOTIX_TEST_CHROME").filter(|p| !p.is_empty())
+                {
+                    return PathBuf::from(path);
+                }
+                let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/test-browser");
+                browser::ensure_builtin(
+                    &root,
+                    browser::DEFAULT_BASE_URL,
+                    |_| {},
+                    &CancellationToken::new(),
+                )
+                .await
+                .expect("cannot provide the test browser (network required on first run)")
+            })
+            .await
+            .clone()
     }
 
     /// A page that never finishes loading.
@@ -1440,7 +1441,7 @@ mod tests {
     async fn close_during_run_cancels() {
         let root = tempfile::tempdir().unwrap();
         let site = hanging_site().await;
-        let app = app_with(root.path(), Some(test_browser()));
+        let app = app_with(root.path(), Some(test_browser().await));
         let (shot_tx, mut shot_rx) = tokio::sync::mpsc::unbounded_channel();
         app.listen_any(EVENT, move |e| {
             if e.payload().contains(r#""type":"shot""#) {
@@ -1528,7 +1529,7 @@ mod tests {
     async fn forced_exit_during_run_kills_the_browser() {
         let root = tempfile::tempdir().unwrap();
         let site = hanging_site().await;
-        let app = app_with(root.path(), Some(test_browser()));
+        let app = app_with(root.path(), Some(test_browser().await));
         let (shot_tx, mut shot_rx) = tokio::sync::mpsc::unbounded_channel();
         app.listen_any(EVENT, move |e| {
             if e.payload().contains(r#""type":"shot""#) {
