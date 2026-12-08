@@ -23,6 +23,8 @@ futures-util.workspace = true
 zip.workspace = true
 semver.workspace = true
 chromiumoxide.workspace = true
+# Decodes CDP screenshot data.
+base64.workspace = true
 # Throwaway browser profile per run.
 tempfile.workspace = true
 

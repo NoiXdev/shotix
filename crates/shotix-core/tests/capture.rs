@@ -18,6 +18,7 @@ const BLACK: [u8; 3] = [0, 0, 0];
 const RED: [u8; 3] = [255, 0, 0];
 const GREEN: [u8; 3] = [0, 255, 0];
 const BLUE: [u8; 3] = [0, 0, 255];
+const MAGENTA: [u8; 3] = [255, 0, 255];
 
 fn settings(out: &Path) -> Settings {
     Settings {
@@ -109,6 +110,25 @@ async fn full_page_height_and_dpr() {
     )
     .await;
     assert_eq!(support::dimensions(&r.file()), (800, 6000));
+}
+
+#[tokio::test]
+async fn viewport_height_sections_keep_their_height() {
+    // Like Playwright: the capture must not resize the viewport, or the 100vh hero
+    // would grow to the full page height.
+    let dir = tempfile::tempdir().unwrap();
+    let r = shot(
+        "hero.html",
+        Settings {
+            dpr: 2.0,
+            ..settings(dir.path())
+        },
+    )
+    .await;
+    let file = r.file();
+    assert_eq!(support::dimensions(&file), (800, (600 + 3000) * 2));
+    assert_eq!(support::pixel(&file, 10, 1190), MAGENTA);
+    assert_ne!(support::pixel(&file, 10, 1210), MAGENTA);
 }
 
 #[tokio::test]

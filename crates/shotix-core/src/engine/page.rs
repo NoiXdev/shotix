@@ -4,6 +4,8 @@
 use std::path::Path;
 use std::time::Duration;
 
+use base64::Engine as _;
+
 use chromiumoxide::cdp::browser_protocol::browser::BrowserContextId;
 use chromiumoxide::cdp::browser_protocol::emulation::{
     MediaFeature, SetDeviceMetricsOverrideParams, SetEmulatedMediaParams,
@@ -13,16 +15,17 @@ use chromiumoxide::cdp::browser_protocol::network::{
     CookieParam, EventResponseReceived, ResourceType, SetCookiesParams,
 };
 use chromiumoxide::cdp::browser_protocol::page::{
-    AddScriptToEvaluateOnNewDocumentParams, CaptureScreenshotFormat, GetLayoutMetricsParams,
-    NavigateParams,
+    AddScriptToEvaluateOnNewDocumentParams, CaptureScreenshotFormat, CaptureScreenshotParams,
+    NavigateParams, Viewport as Clip,
 };
 use chromiumoxide::cdp::browser_protocol::target::{CloseTargetParams, CreateTargetParams};
 use chromiumoxide::cdp::js_protocol::runtime::EvaluateParams;
 use chromiumoxide::error::CdpError;
-use chromiumoxide::page::ScreenshotParams;
 use chromiumoxide::{Browser, Page};
 use futures_util::{FutureExt, StreamExt};
+use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::time::Instant;
 use url::Url;
 
 use super::network_idle::NetworkIdle;
@@ -36,9 +39,12 @@ const SETTLE_WAIT: &str = include_str!("assets/settle_wait.js");
 const SETTLE_UP: &str = include_str!("assets/settle_up.js");
 const PIN_SCROLL: &str = include_str!("assets/pin_scroll.js");
 const FREEZE_ANIMATIONS: &str = include_str!("assets/freeze_animations.js");
+const FULL_PAGE_SIZE: &str = include_str!("assets/full_page_size.js");
+/// Playwright hides the text caret in screenshots (`caret: 'hide'`).
+const HIDE_CARET_CSS: &str = "* { caret-color: transparent !important; }\n";
 
-/// Endless pages: the settle scrolling stops after this long ...
-pub(crate) const SCROLL_CAP_MS: u64 = 60_000;
+/// Endless pages: the settle scrolling (down and up together) stops after this long ...
+pub(crate) const SCROLL_CAP: Duration = Duration::from_secs(60);
 /// ... or this far down (CSS px).
 pub(crate) const SCROLL_CAP_PX: u64 = 50_000;
 
@@ -100,22 +106,33 @@ async fn run(
         warn(format!("HTTP {status}"));
     }
 
-    let cap = json!({ "maxMs": SCROLL_CAP_MS, "maxY": SCROLL_CAP_PX });
     evaluate(
         page,
         ADD_STYLE,
-        json!({ "css": HIDE_CSS, "rules": setup.hide_rules }),
+        json!({ "css": format!("{HIDE_CSS}{HIDE_CARET_CSS}"), "rules": setup.hide_rules }),
     )
     .await?;
-    evaluate(page, SETTLE_DOWN, cap.clone()).await?;
+    // One scroll budget for both passes (Review Focus 1).
+    let scroll_deadline = Instant::now() + SCROLL_CAP;
+    evaluate(
+        page,
+        SETTLE_DOWN,
+        scroll_args(scroll_deadline, Instant::now()),
+    )
+    .await?;
     network.wait(NETWORK_QUIET, NETWORK_IDLE_MAX).await;
     evaluate(page, SETTLE_WAIT, json!({})).await?;
-    evaluate(page, SETTLE_UP, cap).await?;
+    evaluate(
+        page,
+        SETTLE_UP,
+        scroll_args(scroll_deadline, Instant::now()),
+    )
+    .await?;
     tokio::time::sleep(Duration::from_millis(SETTLE_DELAY_MS) + setup.wait).await;
     evaluate(page, PIN_SCROLL, json!({})).await?;
     evaluate(page, FREEZE_ANIMATIONS, json!({})).await?;
 
-    let png = full_page_png(page, setup).await.map_err(message)?;
+    let png = full_page_png(page, setup).await?;
     tokio::fs::write(file, png)
         .await
         .map_err(|e| format!("cannot write {}: {e}", file.display()))
@@ -123,11 +140,9 @@ async fn run(
 
 /// Viewport, touch, media features, cookies and the theme storage script.
 async fn prepare(page: &Page, setup: &ShotSetup<'_>) -> Result<(), CdpError> {
-    set_viewport(page, setup, setup.viewport.height).await?;
+    set_viewport(page, setup).await?;
     if setup.mobile {
-        let mut touch = SetTouchEmulationEnabledParams::new(true);
-        touch.max_touch_points = Some(5);
-        page.execute(touch).await?;
+        enable_touch(page).await?;
     }
     page.execute(SetEmulatedMediaParams {
         media: None,
@@ -152,10 +167,10 @@ async fn prepare(page: &Page, setup: &ShotSetup<'_>) -> Result<(), CdpError> {
     Ok(())
 }
 
-async fn set_viewport(page: &Page, setup: &ShotSetup<'_>, height: u32) -> Result<(), CdpError> {
+async fn set_viewport(page: &Page, setup: &ShotSetup<'_>) -> Result<(), CdpError> {
     page.execute(SetDeviceMetricsOverrideParams::new(
         i64::from(setup.viewport.width),
-        i64::from(height),
+        i64::from(setup.viewport.height),
         setup.dpr,
         setup.mobile,
     ))
@@ -197,22 +212,52 @@ async fn navigate(
     Ok(status)
 }
 
-/// Grows the viewport to the content height, captures it and restores the viewport.
-async fn full_page_png(page: &Page, setup: &ShotSetup<'_>) -> Result<Vec<u8>, CdpError> {
-    let metrics = page.execute(GetLayoutMetricsParams::default()).await?;
-    let height = metrics.result.css_content_size.height.ceil().max(1.0) as u32;
-    set_viewport(page, setup, height).await?;
-    let png = page
-        .screenshot(
-            ScreenshotParams::builder()
-                .format(CaptureScreenshotFormat::Png)
-                .capture_beyond_viewport(true)
-                .from_surface(true)
-                .build(),
-        )
-        .await;
-    set_viewport(page, setup, setup.viewport.height).await?;
-    png
+/// Scroll budget left until `deadline`, and the depth cap, as asset args.
+fn scroll_args(deadline: Instant, now: Instant) -> Value {
+    let left = deadline.saturating_duration_since(now).as_millis() as u64;
+    json!({ "maxMs": left, "maxY": SCROLL_CAP_PX })
+}
+
+async fn enable_touch(page: &Page) -> Result<(), CdpError> {
+    let mut touch = SetTouchEmulationEnabledParams::new(true);
+    touch.max_touch_points = Some(5);
+    page.execute(touch).await?;
+    Ok(())
+}
+
+#[derive(Deserialize)]
+struct Size {
+    width: f64,
+    height: f64,
+}
+
+/// Playwright's Chromium full-page capture: clip to the document size and
+/// capture beyond the viewport, without resizing it (so `100vh` stays put).
+async fn full_page_png(page: &Page, setup: &ShotSetup<'_>) -> Result<Vec<u8>, String> {
+    let size: Size = serde_json::from_value(evaluate_value(page, FULL_PAGE_SIZE, json!({})).await?)
+        .map_err(|_| "the page has no document body to capture".to_string())?;
+    let fits = size.width <= f64::from(setup.viewport.width)
+        && size.height <= f64::from(setup.viewport.height);
+    let params = CaptureScreenshotParams {
+        format: Some(CaptureScreenshotFormat::Png),
+        clip: Some(Clip {
+            x: 0.0,
+            y: 0.0,
+            width: size.width,
+            height: size.height,
+            scale: 1.0,
+        }),
+        capture_beyond_viewport: Some(!fits),
+        ..Default::default()
+    };
+    let data = page.execute(params).await.map_err(message)?.result.data;
+    // Capturing beyond the viewport drops touch emulation; Playwright re-enables it.
+    if !fits && setup.mobile {
+        enable_touch(page).await.map_err(message)?;
+    }
+    base64::engine::general_purpose::STANDARD
+        .decode(AsRef::<str>::as_ref(&data))
+        .map_err(|e| format!("invalid screenshot data: {e}"))
 }
 
 /// `asset` is a function expression; the result is a call with `args` as JSON.
@@ -222,12 +267,17 @@ fn call(asset: &str, args: &Value) -> String {
 
 /// Runs an asset in the page and awaits its promise.
 async fn evaluate(page: &Page, asset: &str, args: Value) -> Result<(), String> {
+    evaluate_value(page, asset, args).await.map(drop)
+}
+
+/// Runs an asset in the page and returns its awaited result as JSON.
+async fn evaluate_value(page: &Page, asset: &str, args: Value) -> Result<Value, String> {
     let mut params = EvaluateParams::new(call(asset, &args));
     params.await_promise = Some(true);
     params.return_by_value = Some(true);
     let res = page.execute(params).await.map_err(message)?.result;
     match res.exception_details {
-        None => Ok(()),
+        None => Ok(res.result.value.unwrap_or(Value::Null)),
         Some(ex) => Err(first_line(
             ex.exception.and_then(|e| e.description).unwrap_or(ex.text),
         )),
@@ -259,6 +309,7 @@ mod tests {
             SETTLE_UP,
             PIN_SCROLL,
             FREEZE_ANIMATIONS,
+            FULL_PAGE_SIZE,
         ] {
             let body = asset
                 .trim()
@@ -285,6 +336,27 @@ mod tests {
     fn hide_css_has_no_site_specific_selector() {
         assert!(!HIDE_CSS.contains("x-data"), "no site-specific selector");
         assert!(HIDE_CSS.contains("#CybotCookiebotDialog"));
+    }
+
+    #[test]
+    fn one_scroll_budget_for_both_passes() {
+        let t0 = Instant::now();
+        let deadline = t0 + SCROLL_CAP;
+        assert_eq!(scroll_args(deadline, t0)["maxMs"], 60_000);
+        assert_eq!(
+            scroll_args(deadline, t0 + Duration::from_secs(45))["maxMs"],
+            15_000
+        );
+        assert_eq!(
+            scroll_args(deadline, t0 + Duration::from_secs(90))["maxMs"],
+            0
+        );
+        assert_eq!(scroll_args(deadline, t0)["maxY"], 50_000);
+    }
+
+    #[test]
+    fn caret_is_hidden() {
+        assert!(HIDE_CARET_CSS.contains("caret-color: transparent !important"));
     }
 
     #[test]
