@@ -162,22 +162,31 @@ async fn many_fast_requests_do_not_stall_network_idle() {
     // The start and end events of a request reach the idle tracker through separate
     // listeners; an end seen before its start must not leave the request in flight
     // until the 15 s network-idle cap.
+    // A stall shows as the cap's 15 s on top of a plain page's run, which
+    // takes the browser start and the capture steps; a slow machine slows
+    // both runs alike.
     let dir = tempfile::tempdir().unwrap();
     let site = support::serve().await;
     let browser = support::browser().await;
-    let started = Instant::now();
-    let r = run_with(
-        vec![site.join("requests.html").unwrap()],
-        settings(dir.path()),
-        &browser,
-        false,
-    )
-    .await;
-    let elapsed = started.elapsed();
+    let timed = |page: &str| {
+        let (url, settings, browser) = (
+            site.join(page).unwrap(),
+            settings(dir.path()),
+            browser.clone(),
+        );
+        async move {
+            let started = Instant::now();
+            let r = run_with(vec![url], settings, &browser, false).await;
+            (r, started.elapsed())
+        }
+    };
+    let (_, plain) = timed("plain.html").await;
+    let (r, elapsed) = timed("requests.html").await;
     assert_eq!(support::pixel(&r.file(), 5, 5), RED);
+    let extra = elapsed.saturating_sub(plain);
     assert!(
-        elapsed < Duration::from_secs(10),
-        "network idle stalled: {elapsed:?}"
+        extra < Duration::from_secs(12),
+        "network idle stalled: {elapsed:?}, a plain page took {plain:?}"
     );
 }
 
@@ -490,6 +499,11 @@ async fn capture_stops_on_infinite_scroll() {
 #[tokio::test]
 async fn unwritable_out_dir_is_fatal() {
     use std::os::unix::fs::PermissionsExt;
+    // SAFETY: `geteuid` only reads the process's user id.
+    if unsafe { libc::geteuid() } == 0 {
+        eprintln!("skipped: root may write to any folder (running as root)");
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
     let out = dir.path().join("shots");
