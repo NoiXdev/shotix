@@ -311,17 +311,19 @@ Afterwards: `rm -rf "$SHOTIX_HOME" /tmp/shotix-check`.
   swallowed by the single-instance check: the old process takes the launch
   and opens no window. Launch the app again once the old process has exited.
 
-## Observations, not changed
+## Observations
 
 - After *Save as…* without settings, the working settings keep whatever
   differed from the linked preset, so *Modified* shows straight after the
-  save. That matches `saveCollection without settings links preset and keeps
-  urls only` and is a design question, not a defect.
+  save. Kept as is: it is truthful. Since the final-review fixes the save
+  dialog says so when the box is unticked and settings differ.
 - When an imported collection's name exists *and* its `presetName` matches
-  an existing preset, only the name conflict is offered. *Keep both*
-  imported it with its own settings.
-- The app menu's About, Services and Hide items are Tauri's predefined items
-  and stay in English. Only Quit follows the UI language.
+  an existing preset, the walk saw only the name conflict being offered.
+  Fixed after the walk: the import now asks about the preset link as a
+  second step.
+- The app menu's About, Services and Hide items (and File, Edit, Window and
+  the native file panels) are still in English. Only Quit follows the UI
+  language. Localising them is planned for the release work (Plan 3).
 - At one point in the walk the colour scheme switched to *Dark* and the
   window moved. The walk had not pressed or moved anything there, so the
   person at the machine probably did. The walk set *Both* again.
