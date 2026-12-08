@@ -534,15 +534,17 @@ pub async fn import_exchange<R: Runtime>(
 }
 
 /// Applies an import to `library` and returns it; the imported settings get
-/// the default output folder.
+/// the default output folder. `link` links a collection whose name and
+/// preset name both clash to that preset (`apply_import_linking`).
 #[tauri::command]
 pub async fn apply_import(
     state: State<'_, AppState>,
     mut library: Library,
     file: ExchangeFile,
     choice: ImportChoice,
+    link: bool,
 ) -> Result<Library, String> {
-    exchange::apply_import(&mut library, file, choice, &state.paths.default_out())
+    exchange::apply_import_linking(&mut library, file, choice, link, &state.paths.default_out())
         .map_err(message)?;
     Ok(library)
 }
@@ -913,12 +915,43 @@ mod tests {
             "settings": {"dpr": 2, "out": "/somewhere/else"}
         }))
         .unwrap();
-        let lib = apply_import(app.state(), lib, file, ImportChoice::KeepBoth)
+        let lib = apply_import(app.state(), lib, file, ImportChoice::KeepBoth, false)
             .await
             .unwrap();
         let p = lib.find_preset_by_name("Imported").unwrap();
         assert_eq!(p.settings.out, root.path().join("pics/Shotix"));
         assert_eq!(p.settings.dpr, 2.0);
+    }
+
+    #[tokio::test]
+    async fn apply_import_links_the_existing_preset_on_request() {
+        use shotix_core::library::Collection;
+        let root = tempfile::tempdir().unwrap();
+        let app = app_with(root.path(), None);
+        let mut lib = Library::default_for(&root.path().join("pics"));
+        lib.collections.push(Collection {
+            id: "c1".into(),
+            name: "Shop".into(),
+            urls: vec![],
+            settings: Some(Settings::default()),
+            preset_id: None,
+        });
+        let file: ExchangeFile = serde_json::from_value(serde_json::json!({
+            "schema": 1, "kind": "collection", "name": "Shop",
+            "urls": ["https://a.test/"], "settings": {}, "presetName": "Standard"
+        }))
+        .unwrap();
+        let conflict = exchange::check_import(&lib, &file);
+        assert_eq!(
+            serde_json::to_value(&conflict).unwrap(),
+            serde_json::json!({"kind": "collection-name-exists", "collectionId": "c1", "presetId": "standard"})
+        );
+        let lib = apply_import(app.state(), lib, file, ImportChoice::Replace, true)
+            .await
+            .unwrap();
+        let c = lib.find_collection_by_name("Shop").unwrap();
+        assert_eq!(c.settings, None);
+        assert_eq!(c.preset_id.as_deref(), Some("standard"));
     }
 
     #[test]

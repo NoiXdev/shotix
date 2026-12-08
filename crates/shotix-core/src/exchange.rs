@@ -78,9 +78,12 @@ pub enum Conflict {
     PresetNameExists {
         preset_id: String,
     },
-    /// A collection file's name is already taken by a collection.
+    /// A collection file's name is already taken by a collection. When the
+    /// preset it names exists too, `preset_id` is that preset: the import
+    /// may then link it (see `apply_import_linking`).
     CollectionNameExists {
         collection_id: String,
+        preset_id: Option<String>,
     },
     /// A preset file's name is already taken by a preset.
     PresetFileNameExists {
@@ -145,26 +148,25 @@ pub fn write_exchange(path: &Path, f: &ExchangeFile) -> io::Result<()> {
     std::fs::write(path, json)
 }
 
-/// Reports what an import would collide with. A collection name clash takes
-/// precedence over a preset name clash because it is the destructive one.
+/// Reports what an import would collide with. A collection name clash comes
+/// first because it is the destructive one; it also carries a preset name
+/// clash, if there is one.
 pub fn check_import(lib: &Library, f: &ExchangeFile) -> Conflict {
     match &f.body {
         ExchangeBody::Collection {
             name, preset_name, ..
         } => {
-            if let Some(c) = lib.find_collection_by_name(name) {
-                return Conflict::CollectionNameExists {
-                    collection_id: c.id.clone(),
-                };
-            }
-            match preset_name
+            let preset_id = preset_name
                 .as_deref()
                 .and_then(|n| lib.find_preset_by_name(n))
-            {
-                Some(p) => Conflict::PresetNameExists {
-                    preset_id: p.id.clone(),
+                .map(|p| p.id.clone());
+            match (lib.find_collection_by_name(name), preset_id) {
+                (Some(c), preset_id) => Conflict::CollectionNameExists {
+                    collection_id: c.id.clone(),
+                    preset_id,
                 },
-                None => Conflict::None,
+                (None, Some(preset_id)) => Conflict::PresetNameExists { preset_id },
+                (None, None) => Conflict::None,
             }
         }
         ExchangeBody::Preset { name, .. } => match lib.find_preset_by_name(name) {
@@ -192,8 +194,22 @@ fn unique_name<'a>(base: &str, existing: impl Iterator<Item = &'a str> + Clone) 
 /// `out` in the file is ignored because it belongs to another machine.
 pub fn apply_import(
     lib: &mut Library,
+    f: ExchangeFile,
+    choice: ImportChoice,
+    default_out: &Path,
+) -> Result<String, ImportError> {
+    apply_import_linking(lib, f, choice, false, default_out)
+}
+
+/// `apply_import`, also answering the second question of a collection name
+/// clash whose preset name exists too: with `link`, the collection (replaced
+/// or kept as well) links that preset instead of keeping its own settings.
+/// `link` fits no other conflict: it is then an `InvalidChoice`.
+pub fn apply_import_linking(
+    lib: &mut Library,
     mut f: ExchangeFile,
     choice: ImportChoice,
+    link: bool,
     default_out: &Path,
 ) -> Result<String, ImportError> {
     use ImportChoice::*;
@@ -203,6 +219,16 @@ pub fn apply_import(
         }
     }
     let conflict = check_import(lib, &f);
+    let linkable = matches!(
+        conflict,
+        Conflict::CollectionNameExists {
+            preset_id: Some(_),
+            ..
+        }
+    );
+    if link && !linkable {
+        return Err(ImportError::InvalidChoice);
+    }
     match (f.body, conflict, choice) {
         (
             ExchangeBody::Collection {
@@ -221,20 +247,28 @@ pub fn apply_import(
                 (Conflict::PresetNameExists { preset_id }, LinkToExistingPreset) => {
                     (name, Library::new_id(), Some(preset_id))
                 }
-                (Conflict::CollectionNameExists { collection_id }, Replace) => {
+                (
+                    Conflict::CollectionNameExists {
+                        collection_id,
+                        preset_id,
+                    },
+                    Replace,
+                ) => {
                     let c = lib
                         .collections
                         .iter_mut()
                         .find(|c| c.id == collection_id)
                         .ok_or(ImportError::TargetMissing)?;
                     c.urls = urls;
-                    c.settings = Some(settings);
-                    c.preset_id = None;
+                    (c.settings, c.preset_id) = match preset_id.filter(|_| link) {
+                        Some(pid) => (None, Some(pid)),
+                        None => (Some(settings), None),
+                    };
                     return Ok(collection_id);
                 }
-                (Conflict::CollectionNameExists { .. }, KeepBoth) => {
+                (Conflict::CollectionNameExists { preset_id, .. }, KeepBoth) => {
                     let name = unique_name(&name, lib.collections.iter().map(|c| c.name.as_str()));
-                    (name, Library::new_id(), None)
+                    (name, Library::new_id(), preset_id.filter(|_| link))
                 }
                 _ => return Err(ImportError::InvalidChoice),
             };
@@ -486,7 +520,23 @@ mod tests {
         assert_eq!(
             check_import(&l, &collection_file("Shop", None)),
             Conflict::CollectionNameExists {
-                collection_id: "c1".into()
+                collection_id: "c1".into(),
+                preset_id: None,
+            }
+        );
+        assert_eq!(
+            check_import(&l, &collection_file("Shop", Some("Missing"))),
+            Conflict::CollectionNameExists {
+                collection_id: "c1".into(),
+                preset_id: None,
+            }
+        );
+        // Both names exist: both clashes are reported.
+        assert_eq!(
+            check_import(&l, &collection_file("Shop", Some("Standard"))),
+            Conflict::CollectionNameExists {
+                collection_id: "c1".into(),
+                preset_id: Some("standard".into()),
             }
         );
         assert_eq!(
@@ -638,6 +688,84 @@ mod tests {
         assert_eq!(l.presets[0].settings, imported(7.0));
     }
 
+    /// A library with the collection "Shop" (own settings) and the preset "Standard".
+    fn lib_with_shop() -> Library {
+        let mut l = lib();
+        l.collections.push(Collection {
+            id: "c1".into(),
+            name: "Shop".into(),
+            urls: vec![],
+            settings: Some(s(1.0)),
+            preset_id: None,
+        });
+        l
+    }
+
+    #[test]
+    fn a_name_clash_can_still_link_the_existing_preset() {
+        let file = || collection_file("Shop", Some("Standard"));
+        let find = |l: &Library, id: &str| l.collections.iter().find(|c| c.id == id).cloned();
+
+        let mut l = lib_with_shop();
+        let id = apply_import_linking(&mut l, file(), ImportChoice::Replace, true, here()).unwrap();
+        assert_eq!(id, "c1");
+        let c = find(&l, "c1").unwrap();
+        assert_eq!(c.urls, vec!["https://a.test"]);
+        assert_eq!(
+            (c.settings, c.preset_id.as_deref()),
+            (None, Some("standard"))
+        );
+
+        let mut l = lib_with_shop();
+        let id =
+            apply_import_linking(&mut l, file(), ImportChoice::KeepBoth, true, here()).unwrap();
+        let c = find(&l, &id).unwrap();
+        assert_eq!(c.name, "Shop (2)");
+        assert_eq!(
+            (c.settings, c.preset_id.as_deref()),
+            (None, Some("standard"))
+        );
+        assert_eq!(find(&l, "c1").unwrap().settings, Some(s(1.0)), "untouched");
+
+        // Without the link, the collection keeps its own settings, as before.
+        let mut l = lib_with_shop();
+        let id =
+            apply_import_linking(&mut l, file(), ImportChoice::Replace, false, here()).unwrap();
+        let c = find(&l, &id).unwrap();
+        assert_eq!((c.settings, c.preset_id), (Some(imported(9.0)), None));
+        let mut l = lib_with_shop();
+        let id = apply_import(&mut l, file(), ImportChoice::KeepBoth, here()).unwrap();
+        let c = find(&l, &id).unwrap();
+        assert_eq!((c.settings, c.preset_id), (Some(imported(9.0)), None));
+    }
+
+    #[test]
+    fn a_link_needs_a_preset_name_clash_alongside_the_name_clash() {
+        let mut l = lib_with_shop();
+        let before = l.clone();
+        for (file, choice) in [
+            // No preset of that name: nothing to link.
+            (
+                collection_file("Shop", Some("Missing")),
+                ImportChoice::Replace,
+            ),
+            (collection_file("Shop", None), ImportChoice::KeepBoth),
+            // A preset clash alone is answered by the choice itself.
+            (
+                collection_file("New", Some("Standard")),
+                ImportChoice::KeepOwnSettings,
+            ),
+            (collection_file("New", None), ImportChoice::KeepBoth),
+            (preset_file("Standard", 1.0), ImportChoice::Replace),
+        ] {
+            assert_eq!(
+                apply_import_linking(&mut l, file, choice, true, here()),
+                Err(ImportError::InvalidChoice)
+            );
+        }
+        assert_eq!(l, before, "nothing changed");
+    }
+
     #[test]
     fn mismatched_choice_is_an_error_not_a_panic() {
         let mut l = lib();
@@ -710,9 +838,17 @@ mod tests {
         );
         assert_eq!(
             json(Conflict::CollectionNameExists {
-                collection_id: "c".into()
+                collection_id: "c".into(),
+                preset_id: None,
             }),
-            serde_json::json!({"kind": "collection-name-exists", "collectionId": "c"})
+            serde_json::json!({"kind": "collection-name-exists", "collectionId": "c", "presetId": null})
+        );
+        assert_eq!(
+            json(Conflict::CollectionNameExists {
+                collection_id: "c".into(),
+                preset_id: Some("p".into()),
+            }),
+            serde_json::json!({"kind": "collection-name-exists", "collectionId": "c", "presetId": "p"})
         );
         assert_eq!(
             json(Conflict::PresetFileNameExists {

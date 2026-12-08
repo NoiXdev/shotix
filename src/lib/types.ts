@@ -144,7 +144,8 @@ export type ExportKind = 'collection' | 'preset'
 export type Conflict =
   | { kind: 'none' }
   | { kind: 'preset-name-exists'; presetId: string }
-  | { kind: 'collection-name-exists'; collectionId: string }
+  /** `presetId`: the preset the file names exists too; the import may link it. */
+  | { kind: 'collection-name-exists'; collectionId: string; presetId: string | null }
   | { kind: 'preset-file-name-exists'; presetId: string }
 
 /** `exchange::ImportChoice` (kebab-case). */

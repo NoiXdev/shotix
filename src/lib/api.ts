@@ -109,13 +109,17 @@ export function importExchange(): Promise<ImportResult | null> {
   return invoke('import_exchange')
 }
 
-/** Resolves to `library` with `file` imported as `choice` says. */
+/**
+ * Resolves to `library` with `file` imported as `choice` says. `link` links
+ * a collection whose name and preset name both exist to that preset.
+ */
 export function applyImport(
   library: Library,
   file: ExchangeFile,
   choice: ImportChoice,
+  link = false,
 ): Promise<Library> {
-  return invoke('apply_import', { library, file, choice })
+  return invoke('apply_import', { library, file, choice, link })
 }
 
 /** The latest release when the user should hear about it, otherwise `null`. */

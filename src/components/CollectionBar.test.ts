@@ -162,7 +162,7 @@ describe('CollectionBar', () => {
     })
     const wrapper = mountI18n(CollectionBar)
     await menu(wrapper, 'Import…')
-    expect(api.applyImport).toHaveBeenCalledWith(lib, file, 'keep-both')
+    expect(api.applyImport).toHaveBeenCalledWith(lib, file, 'keep-both', false)
     const state = useLibrary().lib.value!
     expect(state.collections.map((c) => c.id)).toEqual(['c1', 'c2', 'new'])
     expect(state.working.collectionId).toBe('new')
@@ -338,7 +338,7 @@ describe('CollectionBar', () => {
     }
     vi.mocked(api.importExchange).mockResolvedValue({
       file,
-      conflict: { kind: 'collection-name-exists', collectionId: 'c1' },
+      conflict: { kind: 'collection-name-exists', collectionId: 'c1', presetId: null },
     })
     vi.mocked(api.applyImport).mockImplementation(async (l: Library) => {
       const next = JSON.parse(JSON.stringify(l)) as Library
@@ -350,6 +350,45 @@ describe('CollectionBar', () => {
       return next
     })
   }
+
+  it('import replace can link the existing preset when its name clashes too', async () => {
+    useTestLibrary()
+    const { out: _out, ...exchanged } = testSettings({ dpr: 2, sizes: ['1920x1080'] })
+    void _out
+    const file = {
+      schema: 1,
+      kind: 'collection' as const,
+      name: 'Relaunch',
+      urls: ['https://replaced.test/'],
+      settings: exchanged,
+      presetName: 'Team sites',
+    }
+    vi.mocked(api.importExchange).mockResolvedValue({
+      file,
+      conflict: { kind: 'collection-name-exists', collectionId: 'c1', presetId: 'p2' },
+    })
+    vi.mocked(api.applyImport).mockImplementation(async (l: Library) => {
+      const next = JSON.parse(JSON.stringify(l)) as Library
+      Object.assign(next.collections[0], { urls: file.urls, settings: null, presetId: 'p2' })
+      return next
+    })
+    const wrapper = mountI18n(CollectionBar)
+    await menu(wrapper, 'Import…')
+    bodyButton('Replace').click()
+    await flushPromises()
+    expect(api.applyImport).not.toHaveBeenCalled()
+    bodyButton('Link to the existing preset').click()
+    await flushPromises()
+    expect(vi.mocked(api.applyImport).mock.calls[0].slice(2)).toEqual(['replace', true])
+    const state = useLibrary().lib.value!
+    expect(state.working).toMatchObject({
+      collectionId: 'c1',
+      presetId: 'p2',
+      urls: 'https://replaced.test/',
+    })
+    expect(state.working.settings.dpr).toBe(2)
+    expect(wrapper.text()).not.toContain('Modified')
+  })
 
   it('import replace of the selected collection reloads its urls and settings', async () => {
     useTestLibrary()

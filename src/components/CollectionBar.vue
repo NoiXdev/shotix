@@ -146,21 +146,21 @@ async function startImport() {
     await flush()
     const result = await api.importExchange()
     if (!result) return
-    if (result.conflict.kind === 'none') await applyImport(result, 'keep-both')
+    if (result.conflict.kind === 'none') await applyImport(result, 'keep-both', false)
     else pendingImport.value = result
   } catch (e) {
     error.value = String(e)
   }
 }
 
-async function applyImport(result: ImportResult, choice: ImportChoice) {
+async function applyImport(result: ImportResult, choice: ImportChoice, link: boolean) {
   pendingImport.value = null
   try {
     const before = new Set(library.value.collections.map((c) => c.id))
     // Judged before the import: replacing the selected collection changes what
     // the working state is compared with, not what the user edited.
     const hadChanges = isModified(library.value)
-    const next = await api.applyImport(library.value, result.file, choice)
+    const next = await api.applyImport(library.value, result.file, choice, link)
     lib.value = next
     if (result.file.kind !== 'collection') return
     const id =
@@ -292,7 +292,7 @@ function clearError() {
     />
     <ImportConflictDialog
       :result="pendingImport"
-      @choose="(choice) => pendingImport && applyImport(pendingImport, choice)"
+      @choose="(choice, link) => pendingImport && applyImport(pendingImport, choice, link)"
       @cancel="pendingImport = null"
     />
   </div>
