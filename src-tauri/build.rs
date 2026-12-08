@@ -10,7 +10,8 @@ fn main() {
 /// Under the Tauri CLI, `scripts/build-sidecar.mjs` has built it first, and
 /// the bundler takes it from `binaries/` either way.
 fn skip_sidecar_outside_tauri_cli() {
-    // Set by the Tauri CLI for every cargo build it runs.
+    // Verified with tauri-cli 2.13: TAURI_CLI_VERBOSITY is set only under the
+    // Tauri CLI; it is the only TAURI_* variable the CLI passes to cargo builds.
     const TAURI_CLI: &str = "TAURI_CLI_VERBOSITY";
     println!("cargo:rerun-if-env-changed={TAURI_CLI}");
     if std::env::var_os(TAURI_CLI).is_none() && std::env::var_os("TAURI_CONFIG").is_none() {
