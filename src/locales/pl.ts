@@ -46,6 +46,7 @@ const pl: Messages = {
   importOwn: 'Zachowaj własne ustawienia',
   importReplace: 'Zastąp',
   importKeepBoth: 'Zachowaj obie wersje',
+  importedNotOpened: 'Kolekcja „{name}” została zaimportowana, ale nie została otwarta.',
 
   // Main
   urls: 'Adresy URL, po jednym w wierszu',

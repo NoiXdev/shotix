@@ -45,6 +45,7 @@ const en = {
   importOwn: 'Keep its own settings',
   importReplace: 'Replace',
   importKeepBoth: 'Keep both',
+  importedNotOpened: 'The collection “{name}” was imported but not opened.',
 
   // Main
   urls: 'URLs, one per line',

@@ -41,17 +41,26 @@ const error = ref<string | null>(null)
 
 // Loading another collection replaces the working state, so unsaved changes
 // are only dropped after asking. "No collection" only unlinks, so it never asks.
-const pendingSelect = ref<string | null>(null)
+// An import opens the collection it added or replaced; `imported` names it
+// for the notice when the user keeps their changes instead.
+const pendingSelect = ref<{ id: string; imported: string | null } | null>(null)
+const notice = ref<string | null>(null)
 
 function select(value: unknown) {
   const id = value === NONE ? null : String(value)
   if (id === library.value.working.collectionId) return
-  if (id !== null && modified.value) pendingSelect.value = id
+  if (id !== null && modified.value) pendingSelect.value = { id, imported: null }
   else selectCollection(library.value, id)
 }
 
 function discardAndSelect() {
-  if (pendingSelect.value !== null) selectCollection(library.value, pendingSelect.value)
+  if (pendingSelect.value) selectCollection(library.value, pendingSelect.value.id)
+  pendingSelect.value = null
+}
+
+function keepChanges() {
+  const imported = pendingSelect.value?.imported
+  if (imported != null) notice.value = t('importedNotOpened', { name: imported })
   pendingSelect.value = null
 }
 
@@ -148,6 +157,9 @@ async function applyImport(result: ImportResult, choice: ImportChoice) {
   pendingImport.value = null
   try {
     const before = new Set(library.value.collections.map((c) => c.id))
+    // Judged before the import: replacing the selected collection changes what
+    // the working state is compared with, not what the user edited.
+    const hadChanges = isModified(library.value)
     const next = await api.applyImport(library.value, result.file, choice)
     lib.value = next
     if (result.file.kind !== 'collection') return
@@ -155,7 +167,11 @@ async function applyImport(result: ImportResult, choice: ImportChoice) {
       result.conflict.kind === 'collection-name-exists' && choice === 'replace'
         ? result.conflict.collectionId
         : next.collections.find((c) => !before.has(c.id))?.id
-    if (id) select(id)
+    const imported = next.collections.find((c) => c.id === id)
+    if (!imported) return
+    // Always (re)load it, even when it is the selected one being replaced.
+    if (hadChanges) pendingSelect.value = { id: imported.id, imported: imported.name }
+    else selectCollection(next, imported.id)
   } catch (e) {
     error.value = String(e)
   }
@@ -190,6 +206,7 @@ const menu = computed<DropdownItem[]>(() => {
 /** Every menu action starts afresh. */
 function clearError() {
   error.value = null
+  notice.value = null
 }
 </script>
 
@@ -239,6 +256,14 @@ function clearError() {
       </Dropdown>
     </div>
     <p v-if="error" role="alert" class="text-xs text-destructive">{{ error }}</p>
+    <p
+      v-if="notice"
+      data-testid="collection-notice"
+      role="status"
+      class="text-xs text-muted-foreground"
+    >
+      {{ notice }}
+    </p>
     <SaveDialog
       v-model:open="dialogOpen"
       :kind="dialog.kind"
@@ -253,7 +278,7 @@ function clearError() {
       :title="t('discardChanges')"
       :confirm-label="t('discard')"
       tone="danger"
-      @update:open="(o: boolean) => !o && (pendingSelect = null)"
+      @update:open="(o: boolean) => !o && keepChanges()"
       @confirm="discardAndSelect"
     />
     <ConfirmDialog

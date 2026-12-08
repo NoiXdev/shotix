@@ -277,6 +277,9 @@ describe('CollectionBar', () => {
     document.body.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-cancel"]')!.click()
     await nextTick()
     expect(state.working).toMatchObject({ collectionId: 'c1', urls: 'https://edited.test/' })
+    expect(wrapper.get('[data-testid="collection-notice"]').text()).toBe(
+      'The collection “Imported” was imported but not opened.',
+    )
   })
 
   it('collection names stay unique', async () => {
@@ -318,5 +321,69 @@ describe('CollectionBar', () => {
       'Relaunch (copy 2)',
       'Relaunch (copy 3)',
     ])
+  })
+
+  /** An import of "Relaunch" that replaces the selected collection `c1`. */
+  function importReplacingSelected() {
+    const { out: _out, ...exchanged } = testSettings({ dpr: 3 })
+    void _out
+    const file = {
+      schema: 1,
+      kind: 'collection' as const,
+      name: 'Relaunch',
+      urls: ['https://replaced.test/'],
+      settings: exchanged,
+      presetName: null,
+    }
+    vi.mocked(api.importExchange).mockResolvedValue({
+      file,
+      conflict: { kind: 'collection-name-exists', collectionId: 'c1' },
+    })
+    vi.mocked(api.applyImport).mockImplementation(async (l: Library) => {
+      const next = JSON.parse(JSON.stringify(l)) as Library
+      Object.assign(next.collections[0], {
+        urls: file.urls,
+        settings: testSettings({ dpr: 3 }),
+        presetId: null,
+      })
+      return next
+    })
+  }
+
+  it('import replace of the selected collection reloads its urls and settings', async () => {
+    useTestLibrary()
+    importReplacingSelected()
+    const wrapper = mountI18n(CollectionBar)
+    await menu(wrapper, 'Import…')
+    bodyButton('Replace').click()
+    await flushPromises()
+    const state = useLibrary().lib.value!
+    expect(state.working).toMatchObject({
+      collectionId: 'c1',
+      urls: 'https://replaced.test/',
+      presetId: null,
+    })
+    expect(state.working.settings.dpr).toBe(3)
+    expect(document.body.textContent).not.toContain('Discard unsaved changes?')
+    expect(wrapper.text()).not.toContain('Modified')
+  })
+
+  it('import replace of the modified selected collection reloads after the discard confirm', async () => {
+    const lib = useTestLibrary()
+    lib.working.urls = 'https://edited.test/'
+    importReplacingSelected()
+    const wrapper = mountI18n(CollectionBar)
+    await menu(wrapper, 'Import…')
+    bodyButton('Replace').click()
+    await flushPromises()
+    const state = useLibrary().lib.value!
+    expect(document.body.textContent).toContain('Discard unsaved changes?')
+    expect(state.working.urls).toBe('https://edited.test/')
+
+    bodyButton('Discard').click()
+    await nextTick()
+    expect(state.working).toMatchObject({ collectionId: 'c1', urls: 'https://replaced.test/' })
+    expect(state.working.settings.dpr).toBe(3)
+    expect(wrapper.text()).not.toContain('Modified')
   })
 })

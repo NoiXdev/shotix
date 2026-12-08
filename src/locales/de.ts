@@ -45,6 +45,7 @@ const de: Messages = {
   importOwn: 'Eigene Einstellungen behalten',
   importReplace: 'Ersetzen',
   importKeepBoth: 'Beide behalten',
+  importedNotOpened: 'Die Sammlung „{name}“ wurde importiert, aber nicht geöffnet.',
 
   // Main
   urls: 'URLs, eine pro Zeile',

@@ -123,6 +123,7 @@ describe('catalogues', () => {
       'withSettingsForced',
       'invalidWait',
       'removeSize',
+      'importedNotOpened',
     ]
     for (const key of required) expect(messages.en, key).toHaveProperty(key)
     // `more` became `advanced`.

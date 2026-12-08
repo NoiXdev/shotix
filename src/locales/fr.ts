@@ -47,6 +47,7 @@ const fr: Messages = {
   importOwn: 'Garder ses propres réglages',
   importReplace: 'Remplacer',
   importKeepBoth: 'Garder les deux',
+  importedNotOpened: 'La collection «\u202f{name}\u202f» a été importée mais pas ouverte.',
 
   // Main
   urls: 'URL, une par ligne',
