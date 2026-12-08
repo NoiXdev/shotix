@@ -23,8 +23,9 @@ source for every platform app icon.
 
 The wordmark is JetBrains Mono ExtraBold, tracking `-0.045em`, with the final
 `x` in red (mirrors the `X` in NoiXdev). Text is outlined to paths, so there is
-no font dependency at render time. In the lockups the mark spans the full
-height of the wordmark.
+no font dependency at render time. In the lockups the mark is sized to the
+wordmark: its window is slightly taller than the letters, and its arrow drops
+below the baseline.
 
 | File | Use |
 |------|-----|
@@ -34,8 +35,8 @@ height of the wordmark.
 | `logo/shotix-avatar.svg` | 1024 square, red mark on ink, for profile avatars |
 
 The dark variants are transparent (foreground `#F2F4F8`); the banner and avatar
-carry their own ink background. PNG exports (1200 px wide, avatar 1024 px) live
-in `logo/png/`.
+carry their own ink background. PNG exports (1200 px wide; banner 1000x320,
+avatar 1024 px) live in `logo/png/`.
 
 ## Colour
 
@@ -45,6 +46,7 @@ in `logo/png/`.
 | text | `#F2F4F8` | wordmark and mark on dark |
 | red | `#C8102E` | brand red: final `x` on dark, app icon tile, avatar mark |
 | red-deep | `#A30D26` | final `x` on light backgrounds |
+| paper | `#F6F4EF` | light background for the light variants (warm off-white) |
 | white | `#FFFFFF` | mark on the red tile |
 
 Machine-readable in `tokens.json`.
@@ -72,9 +74,10 @@ Hortix brand tools; the generator is not kept in this repo. PNGs:
 
 ```bash
 cd logo
-for f in shotix-wordmark shotix-wordmark-light shotix-lockup shotix-lockup-light shotix-banner; do
+for f in shotix-wordmark shotix-wordmark-light shotix-lockup shotix-lockup-light; do
   rsvg-convert -w 1200 "$f.svg" -o "png/$f.png"
 done
+rsvg-convert -w 1000 -h 320 shotix-banner.svg -o png/shotix-banner.png
 rsvg-convert -w 1024 -h 1024 shotix-avatar.svg -o png/shotix-avatar.png
 ```
 
