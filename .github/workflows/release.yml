@@ -96,11 +96,34 @@ jobs:
           # The released source. A dry run pushes no tag, so it builds the
           # dispatched commit instead.
           ref: ${{ inputs.dry_run && github.sha || needs.release.outputs.tag }}
+          # The job's token may write releases; keep it out of .git/config
+          # while third-party build scripts run. The upload uses GH_TOKEN.
+          persist-credentials: false
 
       - name: Install the Rust toolchain from rust-toolchain.toml
         run: rustup toolchain install --profile minimal --target ${{ matrix.target }}
 
       - run: cargo build -p shotix-cli --release --target ${{ matrix.target }}
+
+      - name: The command line tool reports the release version
+        # Every crate states its own version, which the shared workflow bumps
+        # on the tag. A dry run builds the dispatched commit, which still
+        # carries package.json's version.
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          TARGET: ${{ matrix.target }}
+          EXE: ${{ matrix.exe }}
+        run: |
+          set -euo pipefail
+          if [ "$DRY_RUN" = true ]; then
+            expected="shotix $(node -p "require('./package.json').version")"
+          else
+            expected="shotix ${TAG#v}"
+          fi
+          got=$("target/$TARGET/release/$EXE" --version | tr -d '\r')
+          echo "$EXE --version: $got"
+          [ "$got" = "$expected" ] || { echo "::error::$EXE reports '$got', expected '$expected'" >&2; exit 1; }
 
       - name: Package
         id: package
