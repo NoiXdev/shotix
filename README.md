@@ -34,7 +34,7 @@ brew install --cask noixdev/tap/shotix
 Or download the `.dmg` from the
 [latest release](https://github.com/NoiXdev/shotix/releases/latest) and drag
 Shotix to Applications. The Homebrew cask also puts the `shotix` command on
-your `PATH`.
+your `PATH`. Shotix needs macOS 13 (Ventura) or later.
 
 ### Windows
 
@@ -51,7 +51,7 @@ Download the `.deb`, `.rpm` or AppImage from the
 ## First steps
 
 1. Start Shotix. On the first launch it downloads a browser engine once, about
-   200 MB, and shows the progress. The "Take screenshots" button unlocks when it is ready.
+   130 MB, and shows the progress. The "Take screenshots" button unlocks when it is ready.
    If you would rather use a browser that is already installed, choose "Own
    browser" under Advanced settings.
 2. Paste one URL per line, or load a text file with a list.
@@ -84,8 +84,9 @@ failed, the run was cancelled, a runtime error occurred, or no URL was given;
 
 Environment variables:
 
-- `SHOTIX_CHROME`: path to an installed Chrome-compatible browser to use
-  instead of the downloaded one (the `--chrome` flag does the same).
+- `SHOTIX_CHROME`: path to an installed browser you choose, used instead of
+  the downloaded one, like "Own browser" in the app (the `--chrome` flag does
+  the same).
 - `SHOTIX_HOME`: a folder that replaces the default locations for settings and
   data.
 

@@ -11,6 +11,9 @@ contact_links:
     about: >-
       Write to security@noix.dev instead. Include what you did and what
       happened, and leave every secret out.
+  - name: Documentation
+    url: https://docs.noix.dev/shotix/
+    about: How to use the app and the command line.
   - name: About Shotix
     url: https://www.noix.dev/projekte/shotix
     about: The project page, with what Shotix is and where to get it.

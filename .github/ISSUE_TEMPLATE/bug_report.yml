@@ -46,10 +46,10 @@ body:
       label: The URL
       description: |
         The page that goes wrong. If it is private or a confidential staging
-        address, leave it out and describe the page instead (what it is built
-        with, what is special about it).
+        address, leave this field empty and describe the page under "What
+        happened" instead (what it is built with, what is special about it).
     validations:
-      required: true
+      required: false
 
   - type: textarea
     id: settings
