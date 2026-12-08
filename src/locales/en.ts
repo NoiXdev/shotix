@@ -75,6 +75,7 @@ const en = {
   invalidCookie: 'Not a valid cookie: {cookie} (expected name=value)',
   storage: 'localStorage key for the colour scheme',
   out: 'Output folder',
+  invalidOut: 'Enter the full path of a folder, such as ~/Pictures/Shotix.',
   pick: 'Choose…',
   checkUpdates: 'Check for updates',
   browser: 'Browser',

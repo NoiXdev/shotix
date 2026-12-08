@@ -211,6 +211,10 @@ describe('App', () => {
     expect(run()).toBeDefined()
     await wrapper.get('#cookies').setValue('a=1')
     expect(run()).toBeUndefined()
+    await wrapper.get('#out').setValue('shots')
+    expect(run()).toBeDefined()
+    await wrapper.get('#out').setValue('~/shots')
+    expect(run()).toBeUndefined()
     await wrapper.get('#wait').setValue('-5')
     expect(run()).toBeDefined()
 

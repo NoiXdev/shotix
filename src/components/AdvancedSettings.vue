@@ -19,6 +19,7 @@ import * as api from '../lib/api'
 import {
   deletePreset,
   formatCookies,
+  isFullPath,
   parseCookieList,
   savePreset,
   selectPreset,
@@ -172,8 +173,16 @@ function setCookies(text: string | number) {
   }
 }
 
+/** The output folder must be a full path: the app's working directory is no place to write to. */
+const outInvalid = computed(() => !isFullPath(settings.value.out))
+
 /** The first field error, also shown while collapsed. */
-const fieldError = computed(() => cookieError.value ?? (waitError.value ? t('invalidWait') : null))
+const fieldError = computed(
+  () =>
+    cookieError.value ??
+    (waitError.value ? t('invalidWait') : null) ??
+    (outInvalid.value ? t('invalidOut') : null),
+)
 watch(
   () => fieldError.value !== null,
   (v) => (invalid.value = v),
@@ -186,14 +195,14 @@ function setStorageKey(value: string | number) {
   settings.value.storageThemeKey = key.trim() === '' ? null : key
 }
 
-const outError = ref<string | null>(null)
+const outPickError = ref<string | null>(null)
 async function pickOut() {
-  outError.value = null
+  outPickError.value = null
   try {
     const folder = await api.pickFolder()
     if (folder) settings.value.out = folder
   } catch (e) {
-    outError.value = String(e)
+    outPickError.value = String(e)
   }
 }
 </script>
@@ -333,10 +342,20 @@ async function pickOut() {
       <div class="flex flex-col gap-1.5">
         <label for="out" class="text-xs font-medium text-muted-foreground">{{ t('out') }}</label>
         <div class="flex gap-2">
-          <Input id="out" v-model="settings.out" class="min-w-0 flex-1 text-xs" />
+          <Input
+            id="out"
+            v-model="settings.out"
+            class="min-w-0 flex-1 text-xs"
+            spellcheck="false"
+            :aria-invalid="outInvalid"
+            aria-describedby="out-error"
+          />
           <Button variant="outline" data-testid="out-pick" @click="pickOut">{{ t('pick') }}</Button>
         </div>
-        <p v-if="outError" role="alert" class="text-xs text-destructive">{{ outError }}</p>
+        <p v-if="outInvalid" id="out-error" role="alert" class="text-xs text-destructive">
+          {{ t('invalidOut') }}
+        </p>
+        <p v-if="outPickError" role="alert" class="text-xs text-destructive">{{ outPickError }}</p>
       </div>
       <label class="flex items-center gap-2.5 text-muted-foreground">
         <Switch v-model="library.updateCheck" size="sm" data-testid="update-check" />

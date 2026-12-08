@@ -77,6 +77,7 @@ const fr: Messages = {
   invalidCookie: 'Cookie non valide\u00a0: {cookie} (format attendu nom=valeur)',
   storage: 'Clé localStorage pour le thème',
   out: 'Dossier de destination',
+  invalidOut: 'Saisissez le chemin complet d’un dossier, par exemple ~/Pictures/Shotix.',
   pick: 'Choisir…',
   checkUpdates: 'Rechercher automatiquement les mises à jour',
   browser: 'Navigateur',

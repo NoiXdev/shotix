@@ -226,6 +226,32 @@ describe('AdvancedSettings', () => {
     expect(document.body.textContent).toContain('This name is already taken.')
   })
 
+  it('an output folder must be a full path', async () => {
+    const lib = useTestLibrary()
+    const wrapper = await mountOpen()
+    const invalid = () => wrapper.emitted<[boolean]>('update:invalid')?.at(-1)?.[0]
+    const message = 'Enter the full path of a folder, such as ~/Pictures/Shotix.'
+    for (const out of ['shots', '']) {
+      await wrapper.get('#out').setValue(out)
+      expect(lib.working.settings.out).toBe(out)
+      expect(invalid(), out).toBe(true)
+      expect(wrapper.get('#out-error').text()).toBe(message)
+      expect(wrapper.get('#out').attributes('aria-invalid')).toBe('true')
+    }
+    await wrapper.get('#out').setValue('~/shots')
+    expect(invalid()).toBe(false)
+    expect(wrapper.find('#out-error').exists()).toBe(false)
+
+    // Also flagged while collapsed, and after a switch to settings that have one.
+    await wrapper.get('#out').setValue('shots')
+    await wrapper.get('[data-testid="advanced-toggle"]').trigger('click')
+    expect(wrapper.get('[data-testid="settings-warning"]').text()).toBe(message)
+    lib.working.settings.out = '/pics/Shotix'
+    await nextTick()
+    expect(invalid()).toBe(false)
+    expect(wrapper.find('[data-testid="settings-warning"]').exists()).toBe(false)
+  })
+
   it('reports an invalid wait or cookie field, also while collapsed', async () => {
     useTestLibrary()
     const wrapper = await mountOpen()

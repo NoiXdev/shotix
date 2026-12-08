@@ -237,6 +237,24 @@ pub async fn detect_browsers() -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// The settings a run uses: valid, with a leading `~` of the output folder
+/// expanded. The folder must then be a full path, since the app's working
+/// directory is no place the user chose.
+fn run_settings(mut settings: Settings) -> Result<Settings, String> {
+    settings.validate()?;
+    if settings.out.as_os_str().to_string_lossy().trim().is_empty() {
+        return Err("no output folder given".into());
+    }
+    settings.expand_out_home();
+    if !settings.out.is_absolute() {
+        return Err(format!(
+            "the output folder must be a full path, such as ~/Pictures/Shotix: {}",
+            settings.out.display()
+        ));
+    }
+    Ok(settings)
+}
+
 /// Captures `urls` with `settings`, sending every engine event. One run at a
 /// time: a second one fails with "busy".
 #[tauri::command]
@@ -246,7 +264,7 @@ pub async fn run_shoot<R: Runtime>(
     urls: Vec<String>,
     settings: Settings,
 ) -> Result<Summary, String> {
-    settings.validate()?;
+    let settings = run_settings(settings)?;
     let inputs: Vec<String> = urls
         .iter()
         .map(|u| u.trim())
@@ -627,6 +645,47 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(e, "no URL given");
+        assert!(!root.path().join("data/browser").exists(), "no download");
+    }
+
+    #[test]
+    fn output_folders_must_be_absolute_after_expanding_the_home_folder() {
+        let home = dirs::home_dir().expect("a home folder");
+        let resolved = |out: &str| {
+            run_settings(Settings {
+                out: out.into(),
+                ..settings(Path::new("/"))
+            })
+            .map(|s| s.out)
+        };
+        assert_eq!(resolved("~/Desktop/shots"), Ok(home.join("Desktop/shots")));
+        assert_eq!(resolved("~"), Ok(home));
+        let absolute = std::env::temp_dir().join("shots");
+        assert_eq!(resolved(absolute.to_str().unwrap()), Ok(absolute));
+        assert_eq!(resolved(""), Err("no output folder given".to_string()));
+        assert_eq!(resolved("  "), Err("no output folder given".to_string()));
+        for relative in ["shots", "./shots", "~other/shots"] {
+            let e = resolved(relative).unwrap_err();
+            assert!(e.contains("full path") && e.contains(relative), "{e}");
+        }
+    }
+
+    #[tokio::test]
+    async fn run_shoot_rejects_a_relative_output_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let app = app_with(root.path(), None);
+        let e = run_shoot(
+            app.handle().clone(),
+            app.state(),
+            vec!["https://a.test/".into()],
+            Settings {
+                out: "shots".into(),
+                ..settings(root.path())
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(e.contains("full path"), "{e}");
         assert!(!root.path().join("data/browser").exists(), "no download");
     }
 

@@ -75,6 +75,7 @@ const de: Messages = {
   invalidCookie: 'Kein gültiges Cookie: {cookie} (erwartet name=wert)',
   storage: 'localStorage-Schlüssel für das Farbschema',
   out: 'Zielordner',
+  invalidOut: 'Gib den vollständigen Pfad eines Ordners ein, etwa ~/Pictures/Shotix.',
   pick: 'Wählen …',
   checkUpdates: 'Nach Updates suchen',
   browser: 'Browser',

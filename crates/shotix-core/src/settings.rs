@@ -105,6 +105,22 @@ impl Settings {
     pub fn viewports(&self) -> Result<Vec<Viewport>, SettingsError> {
         self.sizes.iter().map(|s| parse_size(s)).collect()
     }
+
+    /// Expands a leading `~` in the output folder to the user's home folder,
+    /// as a shell would (`"out": "~/Pictures/Shotix"`).
+    pub fn expand_out_home(&mut self) {
+        self.out = expand_home(&self.out, dirs::home_dir().as_deref());
+    }
+}
+
+/// `path` with a leading `~` component (`~` or `~/…`) replaced by `home`.
+/// Other paths, and every path without a `home`, stay as they are.
+pub fn expand_home(path: &Path, home: Option<&Path>) -> PathBuf {
+    match (home, path.strip_prefix("~")) {
+        (Some(home), Ok(rest)) if rest.as_os_str().is_empty() => home.to_path_buf(),
+        (Some(home), Ok(rest)) => home.join(rest),
+        _ => path.to_path_buf(),
+    }
 }
 
 pub fn parse_size(s: &str) -> Result<Viewport, SettingsError> {
@@ -254,6 +270,35 @@ mod tests {
             ..Settings::default()
         };
         assert!(s.validate().unwrap_err().contains("theme"));
+    }
+
+    #[test]
+    fn a_leading_tilde_means_the_home_folder() {
+        let home = Path::new("/home/me");
+        let expand = |p: &str| expand_home(Path::new(p), Some(home));
+        assert_eq!(expand("~"), Path::new("/home/me"));
+        assert_eq!(
+            expand("~/Pictures/Shotix"),
+            Path::new("/home/me/Pictures/Shotix")
+        );
+        // Only a whole leading `~` component: `~user` and inner tildes stay.
+        assert_eq!(expand("~other/x"), Path::new("~other/x"));
+        assert_eq!(expand("/a/~/b"), Path::new("/a/~/b"));
+        assert_eq!(expand("shots"), Path::new("shots"));
+        assert_eq!(expand(""), Path::new(""));
+        // Without a home folder nothing changes.
+        assert_eq!(expand_home(Path::new("~/x"), None), Path::new("~/x"));
+    }
+
+    #[test]
+    fn expand_out_home_uses_the_users_home_folder() {
+        let Some(home) = dirs::home_dir() else { return };
+        let mut s = Settings {
+            out: "~/Shotix".into(),
+            ..Settings::default()
+        };
+        s.expand_out_home();
+        assert_eq!(s.out, home.join("Shotix"));
     }
 
     #[test]

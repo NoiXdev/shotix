@@ -8,6 +8,7 @@ import {
   duplicateCollection,
   effectiveSettings,
   formatCookies,
+  isFullPath,
   isModified,
   parseCookieList,
   removeSizeChip,
@@ -374,6 +375,23 @@ describe('settings text fields', () => {
       '.promo-bar',
       '[data-x]',
     ])
+  })
+
+  it('isFullPath accepts full paths and the home folder, as runs need', () => {
+    for (const path of [
+      '/Users/me/Pictures/Shotix',
+      '~',
+      '~/Pictures/Shotix',
+      '~\\Pictures',
+      'C:\\Users\\me\\Shotix',
+      'd:/shots',
+      '\\\\server\\share',
+    ]) {
+      expect(isFullPath(path), path).toBe(true)
+    }
+    for (const path of ['', '  ', 'shots', './shots', '../shots', '~other/x', ' /x', 'C:shots']) {
+      expect(isFullPath(path), path).toBe(false)
+    }
   })
 })
 

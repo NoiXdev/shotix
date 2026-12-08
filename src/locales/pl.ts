@@ -76,6 +76,7 @@ const pl: Messages = {
   invalidCookie: 'Nieprawidłowy plik cookie: {cookie} (oczekiwano formatu nazwa=wartość)',
   storage: 'Klucz localStorage dla schematu kolorów',
   out: 'Folder docelowy',
+  invalidOut: 'Podaj pełną ścieżkę folderu, np. ~/Pictures/Shotix.',
   pick: 'Wybierz…',
   checkUpdates: 'Sprawdzaj aktualizacje',
   browser: 'Przeglądarka',

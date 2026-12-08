@@ -279,3 +279,11 @@ export function splitHide(text: string): string[] {
     .map((s) => s.trim())
     .filter(Boolean)
 }
+
+/**
+ * Whether an output folder is one a run accepts: the home folder (`~`, `~/…`)
+ * or a full path (`/…`, `C:\…`, `\\server\…`). The backend checks it again.
+ */
+export function isFullPath(path: string): boolean {
+  return /^(~(?:[/\\]|$)|\/|[A-Za-z]:[/\\]|\\\\)/.test(path)
+}

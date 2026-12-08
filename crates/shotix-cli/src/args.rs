@@ -245,6 +245,7 @@ impl Args {
             settings.timeout = timeout;
         }
 
+        settings.expand_out_home();
         settings.validate().map_err(CliError::Usage)?;
         let urls = collect_urls(&inputs)?;
         Ok(Job { urls, settings })
@@ -295,6 +296,29 @@ mod tests {
             .unwrap();
         assert_eq!(job.settings.dpr, 3.0);
         assert!(job.settings.mobile);
+    }
+
+    #[test]
+    fn a_leading_tilde_in_the_output_folder_is_the_home_folder() {
+        let Some(home) = dirs::home_dir() else { return };
+        // `--out=~/x` reaches the CLI unexpanded; so does an `out` from a file.
+        let job = parse(&["https://a.test/", "--out=~/shots"])
+            .into_job(no_library)
+            .unwrap();
+        assert_eq!(job.settings.out, home.join("shots"));
+        let dir = tempfile::tempdir().unwrap();
+        let preset = write(
+            dir.path(),
+            "p.json",
+            r#"{"schema":1,"kind":"preset","name":"p","settings":{"out":"~/Pictures/Shotix"}}"#,
+        );
+        let job = parse(&["https://a.test/", "--preset", &preset])
+            .into_job(no_library)
+            .unwrap();
+        assert_eq!(job.settings.out, home.join("Pictures/Shotix"));
+        // Relative folders stay relative to the working directory.
+        let job = parse(&["https://a.test/"]).into_job(no_library).unwrap();
+        assert_eq!(job.settings.out, Path::new("./shots"));
     }
 
     #[test]
