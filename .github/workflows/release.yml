@@ -37,11 +37,19 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+# Read-only by default; each job asks for what it needs.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release:
+    # Releases come from main. A dry run may start from any branch, since it
+    # commits, tags and uploads nothing; the jobs below skip with this one.
+    if: github.ref == 'refs/heads/main' || inputs.dry_run
+    # The shared workflow declares contents: write (commit, tag, release,
+    # uploads); a called workflow gets at most what its caller job grants.
+    permissions:
+      contents: write
     # First-party reusable workflow; it uses its own actions at @main as well.
     uses: NoiXdev/github-workflows/.github/workflows/create_tauri_changelog_version_release.yaml@main
     secrets: inherit
@@ -65,7 +73,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          # The oldest glibc the Linux app is built against (the shared
+          # workflow's ubuntu-22.04, glibc 2.35), so the archive runs there too.
+          - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             exe: shotix
             format: tar.gz
@@ -75,6 +85,8 @@ jobs:
             format: zip
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    permissions:
+      contents: write # gh release upload
     defaults:
       run:
         shell: bash
@@ -104,7 +116,8 @@ jobs:
           cp "target/$TARGET/release/$EXE" LICENSE THIRD-PARTY-NOTICES.md "$stage/"
           files=("$EXE" LICENSE THIRD-PARTY-NOTICES.md)
           if [ "$FORMAT" = zip ]; then
-            (cd "$stage" && python -m zipfile -c "$GITHUB_WORKSPACE/$archive" "${files[@]}")
+            # Deflated: `python -m zipfile -c` would only store.
+            (cd "$stage" && python -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED); [z.write(n) for n in sys.argv[2:]]; z.close()' "$GITHUB_WORKSPACE/$archive" "${files[@]}")
             contents=$(python -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$archive" | tr -d '\r')
           else
             tar -czf "$archive" -C "$stage" "${files[@]}"
@@ -137,6 +150,8 @@ jobs:
     name: Bump the Homebrew cask
     needs: release
     if: ${{ !inputs.dry_run && needs.release.outputs.is-prerelease == 'false' && needs.release.outputs.dmg-sha256 != '' }}
+    # Talks to the tap with TAP_TOKEN only; GITHUB_TOKEN needs nothing.
+    permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
