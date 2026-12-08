@@ -233,10 +233,15 @@ mod tests {
             let until = std::time::Instant::now() + Duration::from_millis(250);
             let mut n = 0;
             while std::time::Instant::now() < until {
-                // Stops writing once the folder is gone.
-                if std::fs::create_dir_all(dir.join("Default")).is_err()
-                    || std::fs::write(dir.join("Default").join(n.to_string()), b"x").is_err()
-                {
+                // Stops writing once the profile folder is gone. `create_dir`
+                // (not `create_dir_all`) never recreates the profile folder
+                // itself: with that gone it fails, and so does the write.
+                let default = dir.join("Default");
+                let made = match std::fs::create_dir(&default) {
+                    Err(e) => e.kind() == std::io::ErrorKind::AlreadyExists,
+                    Ok(()) => true,
+                };
+                if !made || std::fs::write(default.join(n.to_string()), b"x").is_err() {
                     break;
                 }
                 n += 1;
