@@ -19,6 +19,8 @@ tokio.workspace = true
 tokio-util.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
+# Verifies the browser archive against its pinned checksum.
+ring.workspace = true
 futures-util.workspace = true
 zip.workspace = true
 semver.workspace = true

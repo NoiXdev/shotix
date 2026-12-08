@@ -24,6 +24,8 @@ tokio-util = "0.7"
 # rustls with the ring provider: aws-lc-sys would pull in the OpenSSL licence.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# SHA-256 of the browser archive; already in the tree as rustls's provider.
+ring = "0.17"
 futures-util = "0.3"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 axum = "0.8"

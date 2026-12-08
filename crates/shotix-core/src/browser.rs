@@ -25,6 +25,11 @@ pub enum BrowserError {
     Cancelled,
     #[error("browser archive is invalid: {0}")]
     Archive(String),
+    #[error(
+        "browser archive does not match its pinned checksum \
+         (SHA-256 expected {expected}, got {actual}); it was not installed"
+    )]
+    Checksum { expected: String, actual: String },
     #[error("i/o error: {0}")]
     Io(#[from] std::io::Error),
     #[error("browser version probe failed: {0}")]
@@ -73,6 +78,24 @@ impl Platform {
     }
 }
 
+/// SHA-256 of the `CHROME_VERSION` archive of `p`, computed once from the
+/// downloads (Chrome for Testing publishes no checksums). A new version
+/// needs new values.
+pub fn pinned_sha256(p: Platform) -> &'static str {
+    match p {
+        Platform::MacArm64 => "9ab7c86e4bee7ad5d0d6ae4eb7f23ebf82392cb404ed1e92664095bd152265e7",
+        Platform::MacX64 => "342b6f94805bc36cfd19118e34991d8416956d79189cf027c6c1fd74d75b91b7",
+        Platform::Linux64 => "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+        Platform::LinuxArm64 => "efa5fb5763113b9ef27ca815ec53550e20626c033681a59a7f00bbbde7a59bcd",
+        Platform::Win64 => "8d16d67cab7cd6a45a90af8cb56446c02afad7e5d6f2e3741f026054607b7de8",
+    }
+}
+
+/// `bytes` as lowercase hex.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 pub fn download_url(base: &str, version: &str, p: Platform) -> String {
     let name = p.cft_name();
     format!(
@@ -100,14 +123,15 @@ const DOWNLOAD_TIMEOUTS: Timeouts = Timeouts {
     read: std::time::Duration::from_secs(60),
 };
 
-/// Downloads `url` into `zip_path`, failing unless the byte count matches Content-Length.
+/// Downloads `url` into `zip_path`, failing unless the byte count matches
+/// Content-Length. Returns the SHA-256 of what it wrote, as lowercase hex.
 async fn download(
     url: &str,
     zip_path: &Path,
     timeouts: Timeouts,
     on_progress: &(impl Fn(Progress) + Send + Sync),
     cancel: &CancellationToken,
-) -> Result<(), BrowserError> {
+) -> Result<String, BrowserError> {
     use futures_util::StreamExt;
     use tokio::io::AsyncWriteExt;
 
@@ -127,6 +151,7 @@ async fn download(
     let mut file = tokio::fs::File::create(zip_path).await?;
     let mut stream = resp.bytes_stream();
     let mut received = 0u64;
+    let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
     loop {
         let chunk = tokio::select! {
             c = stream.next() => c,
@@ -135,6 +160,7 @@ async fn download(
         let Some(chunk) = chunk else { break };
         let chunk = chunk?;
         file.write_all(&chunk).await?;
+        digest.update(&chunk);
         received += chunk.len() as u64;
         on_progress(Progress { received, total });
     }
@@ -144,7 +170,7 @@ async fn download(
     {
         return Err(BrowserError::Incomplete { received, expected });
     }
-    Ok(())
+    Ok(hex(digest.finish().as_ref()))
 }
 
 fn extract(zip_path: &Path, staging: &Path, executable: &Path) -> Result<(), BrowserError> {
@@ -245,11 +271,12 @@ async fn install(
 
 /// Returns the built-in browser, downloading and installing it when missing.
 ///
-/// The install is atomic: the archive is extracted to a staging dir that is
-/// renamed to `root/{version}` only after it is complete and valid. Download
-/// and staging names are unique per call, so several installers (in this or
-/// other processes) can run at once; the first to finish installs, the others
-/// use its install.
+/// The archive must match its pinned SHA-256 (`pinned_sha256`) before it is
+/// unpacked. The install is atomic: the archive is extracted to a staging dir
+/// that is renamed to `root/{version}` only after it is complete and valid.
+/// Download and staging names are unique per call, so several installers (in
+/// this or other processes) can run at once; the first to finish installs,
+/// the others use its install.
 pub async fn ensure_builtin(
     root: &Path,
     base: &str,
@@ -257,6 +284,26 @@ pub async fn ensure_builtin(
     cancel: &CancellationToken,
 ) -> Result<PathBuf, BrowserError> {
     let platform = Platform::current().ok_or(BrowserError::UnsupportedPlatform)?;
+    ensure_pinned(
+        root,
+        base,
+        platform,
+        pinned_sha256(platform),
+        on_progress,
+        cancel,
+    )
+    .await
+}
+
+/// `ensure_builtin` for `platform`, whose archive must have the SHA-256 `sha256`.
+async fn ensure_pinned(
+    root: &Path,
+    base: &str,
+    platform: Platform,
+    sha256: &str,
+    on_progress: impl Fn(Progress) + Send + Sync,
+    cancel: &CancellationToken,
+) -> Result<PathBuf, BrowserError> {
     let version_dir = root.join(CHROME_VERSION);
     let exe = version_dir.join(platform.executable());
     if exe.is_file() {
@@ -270,7 +317,7 @@ pub async fn ensure_builtin(
     let aside = root.join(format!(".replaced-{CHROME_VERSION}-{unique}"));
 
     let result = async {
-        download(
+        let actual = download(
             &download_url(base, CHROME_VERSION, platform),
             &zip_path,
             DOWNLOAD_TIMEOUTS,
@@ -278,6 +325,12 @@ pub async fn ensure_builtin(
             cancel,
         )
         .await?;
+        if actual != sha256 {
+            return Err(BrowserError::Checksum {
+                expected: sha256.to_string(),
+                actual,
+            });
+        }
         let (z, s, e) = (zip_path.clone(), staging.clone(), platform.executable());
         tokio::task::spawn_blocking(move || extract(&z, &s, &e))
             .await
@@ -461,6 +514,8 @@ mod tests {
         w.finish().unwrap().into_inner()
     }
 
+    const CORRUPT: &[u8] = b"this is not a zip file at all";
+
     #[derive(Clone)]
     enum Mode {
         Good,
@@ -492,9 +547,7 @@ mod tests {
         let zip = make_zip();
         match mode {
             Mode::Good => (StatusCode::OK, zip).into_response(),
-            Mode::Corrupt => {
-                (StatusCode::OK, b"this is not a zip file at all".to_vec()).into_response()
-            }
+            Mode::Corrupt => (StatusCode::OK, CORRUPT.to_vec()).into_response(),
             Mode::Truncated => {
                 let full = zip.len();
                 let half = zip[..full / 2].to_vec();
@@ -551,13 +604,76 @@ mod tests {
         CancellationToken::new()
     }
 
+    fn sha256_hex(bytes: &[u8]) -> String {
+        hex(ring::digest::digest(&ring::digest::SHA256, bytes).as_ref())
+    }
+
+    /// `ensure_builtin` with the test archive's checksum in place of the
+    /// pinned one.
+    async fn ensure(
+        root: &Path,
+        base: &str,
+        on_progress: impl Fn(Progress) + Send + Sync,
+        cancel: &CancellationToken,
+    ) -> Result<PathBuf, BrowserError> {
+        let sha256 = sha256_hex(&make_zip());
+        ensure_pinned(root, base, platform(), &sha256, on_progress, cancel).await
+    }
+
+    #[tokio::test]
+    async fn an_archive_that_does_not_match_its_checksum_is_not_installed() {
+        let (base, _server) = start().await;
+        let root = tempfile::tempdir().unwrap();
+        let other = sha256_hex(b"another archive");
+        let err = ensure_pinned(root.path(), &base, platform(), &other, |_| {}, &token()).await;
+        match err {
+            Err(BrowserError::Checksum { expected, actual }) => {
+                assert_eq!(expected, other);
+                assert_eq!(actual, sha256_hex(&make_zip()));
+            }
+            other => panic!("expected a checksum error, got {other:?}"),
+        }
+        // Nothing was unpacked, and the download is gone.
+        assert!(
+            names_in(root.path()).is_empty(),
+            "{:?}",
+            names_in(root.path())
+        );
+    }
+
+    #[test]
+    fn every_platform_has_a_pinned_checksum() {
+        // `pinned_sha256` is an exhaustive match, so no platform lacks one.
+        let platforms = [
+            Platform::MacArm64,
+            Platform::MacX64,
+            Platform::Linux64,
+            Platform::LinuxArm64,
+            Platform::Win64,
+        ];
+        for p in platforms {
+            let sha = pinned_sha256(p);
+            assert_eq!(sha.len(), 64, "{}", p.cft_name());
+            assert!(
+                sha.bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+                "{}: {sha}",
+                p.cft_name()
+            );
+        }
+        // Each archive is a different file.
+        let mut shas = platforms.map(pinned_sha256);
+        shas.sort();
+        assert!(shas.windows(2).all(|w| w[0] != w[1]), "{shas:?}");
+    }
+
     #[tokio::test]
     async fn installs_and_reuses() {
         let (base, server) = start().await;
         let root = tempfile::tempdir().unwrap();
         let ticks = Arc::new(AtomicUsize::new(0));
         let t = ticks.clone();
-        let exe = ensure_builtin(
+        let exe = ensure(
             root.path(),
             &base,
             move |p| {
@@ -590,9 +706,7 @@ mod tests {
         assert_eq!(names, vec![CHROME_VERSION.to_string()]);
 
         assert_eq!(server.hits(), 1);
-        let again = ensure_builtin(root.path(), &base, |_| {}, &token())
-            .await
-            .unwrap();
+        let again = ensure(root.path(), &base, |_| {}, &token()).await.unwrap();
         assert_eq!(again, exe);
         assert_eq!(server.hits(), 1, "second call must not hit the server");
     }
@@ -602,7 +716,7 @@ mod tests {
         let (base, server) = start().await;
         let root = tempfile::tempdir().unwrap();
         server.set(Mode::Truncated);
-        let err = ensure_builtin(root.path(), &base, |_| {}, &token()).await;
+        let err = ensure(root.path(), &base, |_| {}, &token()).await;
         assert!(err.is_err());
         assert!(
             names_in(root.path()).is_empty(),
@@ -611,9 +725,7 @@ mod tests {
         );
 
         server.set(Mode::Good);
-        let exe = ensure_builtin(root.path(), &base, |_| {}, &token())
-            .await
-            .unwrap();
+        let exe = ensure(root.path(), &base, |_| {}, &token()).await.unwrap();
         assert!(exe.is_file());
     }
 
@@ -622,7 +734,9 @@ mod tests {
         let (base, server) = start().await;
         let root = tempfile::tempdir().unwrap();
         server.set(Mode::Corrupt);
-        let err = ensure_builtin(root.path(), &base, |_| {}, &token()).await;
+        // The checksum of what is served, so the archive is opened.
+        let sha256 = sha256_hex(CORRUPT);
+        let err = ensure_pinned(root.path(), &base, platform(), &sha256, |_| {}, &token()).await;
         assert!(matches!(err, Err(BrowserError::Archive(_))), "{err:?}");
         assert!(
             names_in(root.path()).is_empty(),
@@ -649,8 +763,8 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let cancel = token();
         let (a, b) = tokio::join!(
-            ensure_builtin(root.path(), &base, |_| {}, &cancel),
-            ensure_builtin(root.path(), &base, |_| {}, &cancel),
+            ensure(root.path(), &base, |_| {}, &cancel),
+            ensure(root.path(), &base, |_| {}, &cancel),
         );
         let (a, b) = (a.unwrap(), b.unwrap());
         assert_eq!(a, b);
@@ -672,9 +786,7 @@ mod tests {
                 std::thread::spawn(move || {
                     tokio::runtime::Runtime::new()
                         .unwrap()
-                        .block_on(
-                            async move { ensure_builtin(&root, &base, |_| {}, &token()).await },
-                        )
+                        .block_on(async move { ensure(&root, &base, |_| {}, &token()).await })
                 })
             })
             .collect();
@@ -699,9 +811,7 @@ mod tests {
         let busy_staging = root.path().join(format!(".staging-{CHROME_VERSION}-other"));
         std::fs::write(&busy_zip, b"partial").unwrap();
         std::fs::create_dir_all(&busy_staging).unwrap();
-        ensure_builtin(root.path(), &base, |_| {}, &token())
-            .await
-            .unwrap();
+        ensure(root.path(), &base, |_| {}, &token()).await.unwrap();
         assert!(busy_zip.exists());
         assert!(busy_staging.exists());
     }
@@ -711,9 +821,7 @@ mod tests {
         let (base, _server) = start().await;
         let root = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(root.path().join(CHROME_VERSION).join("junk")).unwrap();
-        let exe = ensure_builtin(root.path(), &base, |_| {}, &token())
-            .await
-            .unwrap();
+        let exe = ensure(root.path(), &base, |_| {}, &token()).await.unwrap();
         assert!(exe.is_file());
         assert!(!root.path().join(CHROME_VERSION).join("junk").exists());
         assert_eq!(names_in(root.path()), [CHROME_VERSION]);
@@ -739,9 +847,7 @@ mod tests {
             .unwrap()
             .set_modified(two_hours_ago)
             .unwrap();
-        ensure_builtin(root.path(), &base, |_| {}, &token())
-            .await
-            .unwrap();
+        ensure(root.path(), &base, |_| {}, &token()).await.unwrap();
         assert_eq!(names_in(root.path()), [CHROME_VERSION]);
     }
 
@@ -758,7 +864,7 @@ mod tests {
         });
         let res = tokio::time::timeout(
             std::time::Duration::from_secs(5),
-            ensure_builtin(root.path(), &base, |_| {}, &cancel),
+            ensure(root.path(), &base, |_| {}, &cancel),
         )
         .await
         .expect("cancel must stop the download");
@@ -827,7 +933,7 @@ mod tests {
         let base = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let root = tempfile::tempdir().unwrap();
-        let res = ensure_builtin(root.path(), &base, |_| {}, &token()).await;
+        let res = ensure(root.path(), &base, |_| {}, &token()).await;
         assert!(matches!(res, Err(BrowserError::Status(404))), "{res:?}");
     }
 
