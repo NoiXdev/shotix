@@ -102,8 +102,14 @@ pub fn slug(url: &Url) -> String {
     if out.is_empty() { "home".into() } else { out }
 }
 
+/// `<host>[-<port>]_<slug>_<width>_<theme>.png`, as `shoot.mjs` names its
+/// files. An IPv6 host (`[::1]`) has its `[`, `]` and `:` replaced by `-`,
+/// which Windows does not allow in file names; other hosts never hold them.
 pub fn file_name(url: &Url, width: u32, theme: Theme) -> String {
-    let mut host = url.host_str().unwrap_or("unknown").to_string();
+    let mut host = url
+        .host_str()
+        .unwrap_or("unknown")
+        .replace(['[', ']', ':'], "-");
     if let Some(port) = url.port() {
         host.push_str(&format!("-{port}"));
     }
@@ -162,6 +168,21 @@ mod tests {
         assert_eq!(
             file_name(&u, 390, Theme::Light),
             "a.test_home_390_light.png"
+        );
+    }
+
+    #[test]
+    fn ipv6_hosts_make_portable_file_names() {
+        // `[`, `]` and `:` are not allowed in Windows file names.
+        let u = Url::parse("http://[::1]:8080/").unwrap();
+        assert_eq!(
+            file_name(&u, 390, Theme::Light),
+            "---1--8080_home_390_light.png"
+        );
+        let u = Url::parse("https://[2001:db8::1]/a").unwrap();
+        assert_eq!(
+            file_name(&u, 1520, Theme::Dark),
+            "-2001-db8--1-_a_1520_dark.png"
         );
     }
 
