@@ -16,7 +16,7 @@ body:
     id: version
     attributes:
       label: Shotix version
-      description: The app's About window, or `shotix --version`.
+      description: On macOS, Shotix > About Shotix in the menu bar. On every platform, `shotix --version`.
       placeholder: '0.1.0'
     validations:
       required: true

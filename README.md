@@ -51,12 +51,12 @@ Download the `.deb`, `.rpm` or AppImage from the
 ## First steps
 
 1. Start Shotix. On the first launch it downloads a browser engine once, about
-   100-200 MB, and shows the progress. The Run button unlocks when it is ready.
+   200 MB, and shows the progress. The "Take screenshots" button unlocks when it is ready.
    If you would rather use a browser that is already installed, choose "Own
    browser" under Advanced settings.
 2. Paste one URL per line, or load a text file with a list.
 3. Pick the sizes and the colour scheme.
-4. Press Run (Cmd+Enter on macOS, Ctrl+Enter elsewhere). Open the folder when
+4. Press "Take screenshots" (Cmd+Enter on macOS, Ctrl+Enter elsewhere). Open the folder when
    it is done.
 
 ## Command line
@@ -78,7 +78,9 @@ shotix https://example.com --preset my-preset.shotix.json
 ```
 
 Run `shotix --help` for every option. Explicit flags override a collection or
-preset. The exit code is 1 when any shot failed.
+preset. The exit code is 0 when every shot succeeded. It is 1 when any shot
+failed, the run was cancelled, a runtime error occurred, or no URL was given;
+2 for invalid arguments; 130 after a second Ctrl+C.
 
 Environment variables:
 

@@ -7,7 +7,7 @@ you believe is a security problem: the issue tracker is public from the moment
 you press the button.
 
 Include whatever you have: what you did, what happened, and which version you
-were running (the app's About window, or `shotix --version`). A proof of
+were running (on macOS, Shotix > About Shotix; on every platform, `shotix --version`). A proof of
 concept helps, and so does an explanation of what an attacker gains, but a
 report you are unsure about is still worth sending.
 
