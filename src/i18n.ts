@@ -85,11 +85,11 @@ export function brixCatalogue(lang: Lang): Partial<UiLabels> {
  * The app's wording for every brix label it renders, laid over
  * `brixCatalogue(lang)`. The update notice reads "Version {v} is out / You are
  * on {current}. / Download"; brix renders labels as they are, so the versions
- * are filled in here.
+ * are filled in here and are required.
  */
 export function brixLabels(
   t: Translate,
-  update: { v: string; current: string } = { v: '', current: '' },
+  update: { v: string; current: string },
 ): Pick<UiLabels, BrixLabelKey> {
   return {
     close: t('close', {}),

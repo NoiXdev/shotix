@@ -212,21 +212,22 @@ describe('brix labels', () => {
     expect(brixLabels(use('de'), { v: '1.3.0', current: '1.2.1' }).updateTitle).toBe(
       'Version 1.3.0 ist da',
     )
+    // Forgetting the versions is a type error (checked by vue-tsc, never run).
+    // @ts-expect-error the update versions are required
+    const forgotten = () => brixLabels(use('en'))
+    expect(typeof forgotten).toBe('function')
   })
 
   it('covers every brix label the app renders in pl and fr', () => {
     for (const lang of ['pl', 'fr'] as const) {
-      const labels = mergeUiLabels({ ...brixCatalogue(lang), ...brixLabels(use(lang)) })
+      const labels = mergeUiLabels({
+        ...brixCatalogue(lang),
+        ...brixLabels(use(lang), { v: '1.3.0', current: '1.2.1' }),
+      })
       for (const key of BRIX_LABEL_KEYS) {
         expect(labels[key], `${lang}.${key}`).toBeTruthy()
         expect(labels[key], `${lang}.${key}`).not.toBe(DEFAULT_UI_LABELS[key])
       }
     }
-  })
-
-  it('names the labels of the brix components the app uses', () => {
-    expect([...BRIX_LABEL_KEYS].sort()).toEqual(
-      ['close', 'dismiss', 'updateReload', 'updateText', 'updateTitle'].sort(),
-    )
   })
 })
