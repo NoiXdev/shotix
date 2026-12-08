@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use shotix_core::browser::{self, BrowserError, DEFAULT_BASE_URL, Progress};
+use shotix_core::browser::{self, BrowserError, Progress};
 use shotix_core::engine::{self, Job};
 use shotix_core::events::{Event, Summary};
 use shotix_core::exchange::{self, Conflict, ExchangeBody, ExchangeFile, ImportChoice};
@@ -149,7 +149,7 @@ async fn resolve_browser<R: Runtime>(
     }
     browser::ensure_builtin(
         state.browser_root(),
-        DEFAULT_BASE_URL,
+        &state.download_base,
         progress_events(app),
         cancel,
     )
@@ -228,6 +228,13 @@ pub async fn run_shoot<R: Runtime>(
 
     let browser = match resolve_browser(&app, &state, &run.token).await {
         Ok(path) => path,
+        // Cancelled (or closed) while the browser was downloaded: the run
+        // ends aborted, as the engine ends one cancelled later.
+        Err(_) if run.token.is_cancelled() => {
+            let summary = unstarted_summary(urls.len(), &settings);
+            emit(&app, &Event::End(summary.clone()));
+            return Ok(summary);
+        }
         Err(e) => {
             let message = provide_error(e);
             emit(
@@ -247,6 +254,18 @@ pub async fn run_shoot<R: Runtime>(
     )
     .await
     .map_err(message)
+}
+
+/// The summary of a run aborted before its first shot.
+fn unstarted_summary(urls: usize, settings: &Settings) -> Summary {
+    let out = &settings.out;
+    Summary {
+        total: urls * settings.sizes.len() * settings.themes.len(),
+        done: 0,
+        failed: 0,
+        out: std::path::absolute(out).unwrap_or_else(|_| out.clone()),
+        aborted: true,
+    }
 }
 
 #[tauri::command]
@@ -764,6 +783,97 @@ mod tests {
         assert!(
             run_error.contains(&format!("cannot start browser {}", builtin.display())),
             "{run_error}"
+        );
+    }
+
+    /// A download that sends a few bytes, then stalls.
+    async fn stalling_download() -> String {
+        use axum::body::{Body, Bytes};
+        use futures_util::StreamExt;
+        let app = axum::Router::new().fallback(|| async {
+            let first = futures_util::stream::once(async {
+                Ok::<_, std::io::Error>(Bytes::from_static(b"PK\x03\x04"))
+            });
+            axum::response::Response::builder()
+                .header("content-length", "1000000")
+                .body(Body::from_stream(
+                    first.chain(futures_util::stream::pending()),
+                ))
+                .unwrap()
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        base
+    }
+
+    /// Records every `shotix://event` payload.
+    fn record_events(app: &App<MockRuntime>) -> std::sync::Arc<Mutex<Vec<serde_json::Value>>> {
+        let events = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let sink = events.clone();
+        app.listen_any(EVENT, move |e| {
+            sink.lock()
+                .unwrap()
+                .push(serde_json::from_str(e.payload()).unwrap());
+        });
+        events
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn cancel_during_the_browser_download_aborts_the_run() {
+        let root = tempfile::tempdir().unwrap();
+        let mut state = AppState::new(paths(root.path()), None);
+        state.download_base = stalling_download().await;
+        let app = mock_app();
+        app.manage(state);
+        let events = record_events(&app);
+
+        let handle = app.handle().clone();
+        let out = root.path().join("out");
+        let run = tokio::spawn(async move {
+            run_shoot(
+                handle.clone(),
+                handle.state(),
+                vec!["https://a.test/".into(), "https://b.test/".into()],
+                settings(&out),
+            )
+            .await
+        });
+        let started = Instant::now();
+        while !events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| e["type"] == "browser-download")
+        {
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "no download progress"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        cancel_shoot(app.state()).await.unwrap();
+
+        let summary = tokio::time::timeout(Duration::from_secs(5), run)
+            .await
+            .expect("the run must end soon after the cancel")
+            .unwrap()
+            .expect("a cancelled download is not an error");
+        assert!(summary.aborted);
+        assert_eq!((summary.total, summary.done, summary.failed), (2, 0, 0));
+        let events = events.lock().unwrap();
+        assert!(!events.iter().any(|e| e["type"] == "fatal"), "{events:?}");
+        let end = events
+            .iter()
+            .find(|e| e["type"] == "end")
+            .expect("an end event");
+        assert_eq!(end["aborted"], true);
+        assert_eq!(
+            std::fs::read_dir(paths(root.path()).browser_root)
+                .unwrap()
+                .count(),
+            0,
+            "nothing half-installed"
         );
     }
 

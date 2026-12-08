@@ -45,6 +45,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 pub struct AppState {
     pub paths: AppPaths,
+    /// Where the built-in browser is downloaded from.
+    pub download_base: String,
     /// `SHOTIX_CHROME` at start; it beats the library's browser setting.
     chrome_env: Option<PathBuf>,
     /// The library as last loaded or saved in this session.
@@ -68,6 +70,7 @@ impl AppState {
         let library = Library::default_for(&paths.pictures);
         AppState {
             paths,
+            download_base: browser::DEFAULT_BASE_URL.to_string(),
             chrome_env: chrome_env.filter(|p| !p.as_os_str().is_empty()),
             library: Mutex::new(library),
             run: Mutex::new(None),

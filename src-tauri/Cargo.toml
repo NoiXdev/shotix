@@ -32,5 +32,6 @@ dirs.workspace = true
 [dev-dependencies]
 tauri = { workspace = true, features = ["test"] }
 axum.workspace = true
+futures-util.workspace = true
 sysinfo.workspace = true
 tempfile.workspace = true
