@@ -278,7 +278,11 @@ struct Session {
     browser: Browser,
     handler: JoinHandle<()>,
     /// Dropped after the browser (killed on drop) and before the slow
-    /// removal of the profile, so a reused process id is never killed for it.
+    /// removal of the profile, which keeps the time a recorded id outlives
+    /// its process short. It does not close it: `close` reaps the browser
+    /// before the struct drops this, so for a few instructions `kill_all`
+    /// could still signal the id should the system have reused it already.
+    /// Sequential ids (macOS, Linux) make that practically impossible.
     _recorded: Option<Registration>,
     _profile: tempfile::TempDir,
 }

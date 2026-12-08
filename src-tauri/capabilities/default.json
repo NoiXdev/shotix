@@ -1,17 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions of the main window",
+  "description": "Permissions of the main window: least privilege. File dialogs, reveal and open-folder run in Rust commands, so the window needs no dialog or reveal permission; it only opens release pages (https).",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "core:window:allow-destroy",
-    "dialog:default",
-    "opener:default",
-    "opener:allow-reveal-item-in-dir",
     {
       "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "http://*" }, { "url": "https://*" }]
+      "allow": [{ "url": "https://*" }]
     }
   ]
 }

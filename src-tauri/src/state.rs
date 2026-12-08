@@ -134,6 +134,13 @@ impl AppState {
         }
     }
 
+    /// Waits until a run, download or save is in progress.
+    #[cfg(test)]
+    pub async fn wait_busy(&self) {
+        let mut rx = self.active.subscribe();
+        let _ = rx.wait_for(|n| *n > 0).await;
+    }
+
     /// The cancel token of the run in progress.
     #[cfg(test)]
     pub fn run_token(&self) -> Option<CancellationToken> {
@@ -243,15 +250,20 @@ mod tests {
         let s = std::sync::Arc::new(state(None));
         assert!(s.wait_idle(Duration::from_millis(10)).await);
         let held = s.clone();
-        let release = tokio::spawn(async move {
+        let (begun_tx, begun) = tokio::sync::oneshot::channel();
+        let (finish, finish_rx) = tokio::sync::oneshot::channel::<()>();
+        let task = tokio::spawn(async move {
             let task = held.begin_task(false);
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            begun_tx.send(()).unwrap();
+            let _ = finish_rx.await;
             drop(task);
         });
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        begun.await.unwrap();
+        // The task holds on until told: busy for as long as it is waited for.
         assert!(!s.wait_idle(Duration::from_millis(10)).await);
+        finish.send(()).unwrap();
         assert!(s.wait_idle(Duration::from_secs(5)).await);
-        release.await.unwrap();
+        task.await.unwrap();
     }
 
     #[test]

@@ -1,4 +1,5 @@
-//! The commands the front end calls. Errors are messages for the user.
+//! The commands the front end calls. Errors are messages for the user;
+//! `ensure_browser`'s also carry a code (`SetupError`).
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -194,15 +195,34 @@ fn provide_error(e: BrowserError) -> String {
     format!("cannot provide the browser: {e}")
 }
 
+/// Why `ensure_browser` failed: `code` tells a cancel (`"cancelled"`, the
+/// app is closing) from a failure (`"failed"`); `message` is for the user.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct SetupError {
+    pub code: &'static str,
+    pub message: String,
+}
+
+fn setup_error(e: BrowserError) -> SetupError {
+    let code = match e {
+        BrowserError::Cancelled => "cancelled",
+        _ => "failed",
+    };
+    SetupError {
+        code,
+        message: provide_error(e),
+    }
+}
+
 #[tauri::command]
 pub async fn ensure_browser<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, AppState>,
-) -> Result<String, String> {
+) -> Result<String, SetupError> {
     let task = state.begin_task(false);
     let path = resolve_browser(&app, &state, &task.token)
         .await
-        .map_err(provide_error)?;
+        .map_err(setup_error)?;
     Ok(path.to_string_lossy().into_owned())
 }
 
@@ -366,14 +386,33 @@ pub async fn fit_window<R: Runtime>(
         .map_err(message)
 }
 
+/// `path` when it exists, and is a folder if `folder` is set. Opening
+/// anything else could start a program (`X.app`, a script).
+fn existing(path: &str, folder: bool) -> Result<PathBuf, String> {
+    let path = PathBuf::from(path);
+    if !path.exists() {
+        return Err(format!("{} does not exist", path.display()));
+    }
+    if folder && !path.is_dir() {
+        return Err(format!("{} is not a folder", path.display()));
+    }
+    Ok(path)
+}
+
+/// Shows an existing file or folder in the file manager.
 #[tauri::command]
 pub async fn reveal<R: Runtime>(app: AppHandle<R>, path: String) -> Result<(), String> {
+    let path = existing(&path, false)?;
     app.opener().reveal_item_in_dir(path).map_err(message)
 }
 
+/// Opens an existing folder in the file manager.
 #[tauri::command]
 pub async fn open_folder<R: Runtime>(app: AppHandle<R>, path: String) -> Result<(), String> {
-    app.opener().open_path(path, None::<&str>).map_err(message)
+    let path = existing(&path, true)?;
+    app.opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(message)
 }
 
 /// Waits for a dialog that reports its result to a callback.
@@ -848,7 +887,10 @@ mod tests {
             let lib = Library::default_for(Path::new("/pics"));
             save_library(handle.state(), lib).await
         });
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        // The save counts as work once it began; the held lock then stops it.
+        tokio::time::timeout(Duration::from_secs(5), state.wait_busy())
+            .await
+            .expect("the save begins");
         assert!(
             !state.wait_idle(Duration::from_millis(100)).await,
             "idle while a save is under way"
@@ -1026,6 +1068,32 @@ mod tests {
         assert_eq!(exchange_file_name(&file("..")), "shotix.shotix.json");
     }
 
+    #[tokio::test]
+    async fn reveal_and_open_folder_check_the_path_first() {
+        let root = tempfile::tempdir().unwrap();
+        let app = app_with(root.path(), None);
+        let file = root.path().join("shot.png");
+        std::fs::write(&file, b"").unwrap();
+        let gone = root.path().join("gone.png");
+        let text = |p: &Path| p.to_string_lossy().into_owned();
+
+        let e = reveal(app.handle().clone(), text(&gone)).await.unwrap_err();
+        assert_eq!(e, format!("{} does not exist", gone.display()));
+        let e = open_folder(app.handle().clone(), text(&file))
+            .await
+            .unwrap_err();
+        assert_eq!(e, format!("{} is not a folder", file.display()));
+        let e = open_folder(app.handle().clone(), text(&gone))
+            .await
+            .unwrap_err();
+        assert_eq!(e, format!("{} does not exist", gone.display()));
+
+        // What passes the check (not opened here: that would open a window).
+        assert_eq!(existing(&text(&file), false), Ok(file.clone()));
+        assert_eq!(existing(&text(root.path()), false), Ok(root.path().into()));
+        assert_eq!(existing(&text(root.path()), true), Ok(root.path().into()));
+    }
+
     #[test]
     fn the_window_grows_by_what_covers_the_web_view() {
         // macOS: the title bar covers the top 32 px of the 600 px window.
@@ -1110,6 +1178,42 @@ mod tests {
             run_error.contains(&format!("cannot start browser {}", builtin.display())),
             "{run_error}"
         );
+    }
+
+    #[test]
+    fn a_cancelled_browser_set_up_has_its_own_code() {
+        let json = |e: BrowserError| serde_json::to_value(setup_error(e)).unwrap();
+        assert_eq!(
+            json(BrowserError::Cancelled),
+            serde_json::json!({"code": "cancelled", "message": "cannot provide the browser: download cancelled"})
+        );
+        assert_eq!(
+            json(BrowserError::Status(404)),
+            serde_json::json!({"code": "failed", "message": "cannot provide the browser: download failed with HTTP status 404"})
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn ensure_browser_cancelled_by_the_close_reports_the_cancel_code() {
+        let root = tempfile::tempdir().unwrap();
+        let mut state = AppState::new(paths(root.path()), None);
+        state.download_base = stalling_download().await;
+        let app = mock_app();
+        app.manage(state);
+        let handle = app.handle().clone();
+        let ensure =
+            tokio::spawn(async move { ensure_browser(handle.clone(), handle.state()).await });
+        let state = app.state::<AppState>();
+        tokio::time::timeout(Duration::from_secs(5), state.wait_busy())
+            .await
+            .expect("the set-up begins");
+        state.shutdown();
+        let e = tokio::time::timeout(Duration::from_secs(5), ensure)
+            .await
+            .expect("the set-up ends soon after the close")
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(e.code, "cancelled");
     }
 
     #[test]

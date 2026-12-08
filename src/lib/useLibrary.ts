@@ -26,7 +26,10 @@ export function createLibrary() {
   )
 
   let timer: ReturnType<typeof setTimeout> | undefined
-  /** Settles once every save started so far has. */
+  /**
+   * Settles once every save started so far has. Saves are chained on it, so
+   * one never overtakes another on its way to the backend.
+   */
   let saving: Promise<void> = Promise.resolve()
 
   async function load(): Promise<void> {
@@ -54,7 +57,9 @@ export function createLibrary() {
     if (timer !== undefined) {
       clearTimeout(timer)
       timer = undefined
-      if (lib.value !== null) saving = Promise.all([saving, save(lib.value)]).then(() => {})
+      const library = lib.value
+      // `save` never rejects, so the chain never breaks.
+      if (library !== null) saving = saving.then(() => save(library))
     }
     await saving
   }

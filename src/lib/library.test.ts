@@ -470,6 +470,35 @@ describe('useLibrary', () => {
     expect(store.saveError.value).toBe('cannot save the library: disk full')
   })
 
+  it('saves never overlap: a new one starts once the one in flight has settled', async () => {
+    loads('loaded')
+    const settle: (() => void)[] = []
+    vi.mocked(api.saveLibrary).mockImplementation(
+      () => new Promise<boolean>((r) => settle.push(() => r(true))),
+    )
+    const store = createLibrary()
+    await store.load()
+    await changeAndWait(store)
+    expect(api.saveLibrary).toHaveBeenCalledTimes(1)
+
+    // A change flushed at once (closing the window) while the first save runs.
+    store.lib.value!.working.urls = 'https://later.test/'
+    await nextTick()
+    let flushed = false
+    const flushing = store.flush().then(() => (flushed = true))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.saveLibrary).toHaveBeenCalledTimes(1)
+
+    settle[0]()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.saveLibrary).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(api.saveLibrary).mock.calls[1][0].working.urls).toBe('https://later.test/')
+    expect(flushed).toBe(false)
+    settle[1]()
+    await flushing
+    expect(flushed).toBe(true)
+  })
+
   it('flush waits for a save already on its way', async () => {
     loads('loaded')
     let saved!: () => void

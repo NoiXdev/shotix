@@ -6,7 +6,7 @@
 import { onScopeDispose, ref, shallowRef } from 'vue'
 import type { MessageKey } from '../i18n'
 import * as api from './api'
-import type { EngineEvent, Settings, ShotInfo, Summary } from './types'
+import type { EngineEvent, SetupError, Settings, ShotInfo, Summary } from './types'
 
 /** The most successful rows a run keeps; failures and warnings are all kept. */
 export const MAX_OK_ROWS = 200
@@ -79,9 +79,9 @@ function shotOf(e: ShotInfo): ShotInfo {
   return { url, width, height, theme, file, done, total }
 }
 
-/** Whether an error from `ensure_browser` means it was cancelled (the app is closing). */
-function isCancelled(error: string): boolean {
-  return error.includes('download cancelled')
+/** Whether an `ensure_browser` rejection is a `SetupError`. */
+function isSetupError(error: unknown): error is SetupError {
+  return typeof error === 'object' && error !== null && 'code' in error && 'message' in error
 }
 
 /**
@@ -239,13 +239,12 @@ export function useRun() {
       builtinReady.value = true
       state.value = settled()
     } catch (e) {
-      const error = String(e)
       // Cancelled only when the app closes: nothing to retry.
-      if (isCancelled(error)) {
+      if (isSetupError(e) && e.code === 'cancelled') {
         state.value = settled()
       } else {
         state.value = 'setup-error'
-        setupError.value = error
+        setupError.value = isSetupError(e) ? e.message : String(e)
       }
     } finally {
       latest.download = null

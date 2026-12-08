@@ -299,7 +299,10 @@ describe('App', () => {
   })
 
   it('setup_error_offers_retry', async () => {
-    vi.mocked(api.ensureBrowser).mockRejectedValueOnce('cannot provide the browser: offline')
+    vi.mocked(api.ensureBrowser).mockRejectedValueOnce({
+      code: 'failed',
+      message: 'cannot provide the browser: offline',
+    })
     const wrapper = await mountApp()
     const box = wrapper.get('[data-testid="browser-setup"]')
     expect(box.get('[role="alert"]').text()).toContain('The browser could not be set up.')

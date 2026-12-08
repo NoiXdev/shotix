@@ -115,6 +115,14 @@ export type EngineEvent =
   | { type: 'fatal'; message: string }
   | ({ type: 'end' } & Summary)
 
+/** `commands::SetupError`: why `ensure_browser` failed. */
+export interface SetupError {
+  /** `cancelled` when the app is closing, `failed` otherwise. */
+  code: 'cancelled' | 'failed'
+  /** For the user. */
+  message: string
+}
+
 /** `update::Release`. */
 export interface Release {
   /** Without a leading `v`. */

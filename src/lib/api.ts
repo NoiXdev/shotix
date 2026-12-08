@@ -1,6 +1,6 @@
 // Typed wrappers for the Tauri commands in src-tauri/src/commands.rs, and for
 // the few Tauri APIs the app uses directly. Every command rejects with a
-// message for the user.
+// message for the user; `ensureBrowser` with a `SetupError` that carries one.
 
 import { getVersion } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/core'
@@ -35,7 +35,10 @@ export function saveLibrary(library: Library): Promise<boolean> {
   return invoke('save_library', { library })
 }
 
-/** Provides the browser for runs (downloading it first if needed); resolves to its path. */
+/**
+ * Provides the browser for runs (downloading it first if needed); resolves
+ * to its path. Rejects with a `SetupError`, unlike the other commands.
+ */
 export function ensureBrowser(): Promise<string> {
   return invoke('ensure_browser')
 }

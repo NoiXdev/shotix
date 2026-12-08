@@ -221,17 +221,33 @@ describe('useRun', () => {
 
   it('a failed setup offers a retry; a cancelled one is no failure', async () => {
     const run = await create()
-    vi.mocked(api.ensureBrowser).mockRejectedValue('cannot provide the browser: connection refused')
+    vi.mocked(api.ensureBrowser).mockRejectedValue({
+      code: 'failed',
+      message: 'cannot provide the browser: connection refused',
+    })
     await run.setup()
     expect(run.state.value).toBe('setup-error')
     expect(run.setupError.value).toBe('cannot provide the browser: connection refused')
     expect(run.builtinReady.value).toBe(false)
 
-    vi.mocked(api.ensureBrowser).mockRejectedValue('cannot provide the browser: download cancelled')
+    // Told apart by the code, not the words.
+    vi.mocked(api.ensureBrowser).mockRejectedValue({
+      code: 'failed',
+      message: 'cannot provide the browser: download cancelled by the server',
+    })
+    await run.setup()
+    expect(run.state.value).toBe('setup-error')
+
+    vi.mocked(api.ensureBrowser).mockRejectedValue({ code: 'cancelled', message: 'whatever' })
     await run.setup()
     expect(run.state.value).toBe('idle')
     expect(run.setupError.value).toBeNull()
     expect(run.builtinReady.value).toBe(false)
+
+    // Anything else (an IPC failure) is shown as it is.
+    vi.mocked(api.ensureBrowser).mockRejectedValue('ipc unavailable')
+    await run.setup()
+    expect(run.setupError.value).toBe('ipc unavailable')
   })
 
   it('a download during a run shows until the run starts', async () => {
