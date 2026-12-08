@@ -1048,6 +1048,7 @@ dependencies = [
  "futures-util",
  "reqwest",
  "rustls",
+ "semver",
  "serde",
  "serde_json",
  "tempfile",

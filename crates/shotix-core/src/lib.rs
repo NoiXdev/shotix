@@ -3,6 +3,7 @@ pub mod engine;
 pub mod events;
 pub mod exchange;
 pub mod library;
+mod net;
 pub mod paths;
 pub mod settings;
 pub mod update;

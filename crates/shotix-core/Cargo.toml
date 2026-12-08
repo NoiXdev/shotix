@@ -21,6 +21,7 @@ reqwest.workspace = true
 rustls.workspace = true
 futures-util.workspace = true
 zip.workspace = true
+semver.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

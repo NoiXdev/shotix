@@ -87,18 +87,6 @@ pub struct Progress {
     pub total: Option<u64>,
 }
 
-fn install_crypto_provider() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| {
-        // Deprecated only for lacking post-quantum key exchange, which a plain
-        // download from a Google storage bucket does not need.
-        #[allow(deprecated)]
-        let provider = rustls::crypto::ring::default_provider();
-        // Err means another provider is already installed, which is fine.
-        let _ = provider.install_default();
-    });
-}
-
 /// Downloads `url` into `zip_path`, failing unless the byte count matches Content-Length.
 async fn download(
     url: &str,
@@ -109,7 +97,7 @@ async fn download(
     use futures_util::StreamExt;
     use tokio::io::AsyncWriteExt;
 
-    install_crypto_provider();
+    crate::net::install_crypto_provider();
     let resp = tokio::select! {
         r = reqwest::get(url) => r?,
         _ = cancel.cancelled() => return Err(BrowserError::Cancelled),

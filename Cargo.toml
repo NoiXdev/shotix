@@ -25,3 +25,4 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 futures-util = "0.3"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 axum = "0.8"
+semver = "1"
