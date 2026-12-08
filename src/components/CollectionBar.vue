@@ -219,7 +219,8 @@ function clearError() {
             class="h-8 w-full border-0 bg-transparent font-medium shadow-none"
             :aria-label="t('collection')"
           >
-            <SelectValue />
+            <!-- Named here: the select keeps an option's old label after a rename. -->
+            <SelectValue>{{ selected?.name ?? t('noCollection') }}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem :value="NONE">{{ t('noCollection') }}</SelectItem>

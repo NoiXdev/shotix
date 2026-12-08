@@ -106,6 +106,7 @@ describe('CollectionBar', () => {
     bodyButton('Save').click()
     await nextTick()
     expect(lib.collections[0].name).toBe('Relaunch 2026')
+    expect(wrapper.get('[aria-label="Collection"]').text()).toBe('Relaunch 2026')
 
     await menu(wrapper, 'Duplicate')
     expect(lib.collections.map((c) => c.name)).toEqual([

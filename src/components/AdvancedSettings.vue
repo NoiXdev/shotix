@@ -220,7 +220,10 @@ async function pickOut() {
               @update:model-value="(id) => selectPreset(library, String(id))"
             >
               <SelectTrigger class="h-9 w-full" :aria-label="t('preset')">
-                <SelectValue :placeholder="t('ownSettings')" />
+                <!-- Named here: the select keeps an option's old label after a rename. -->
+                <SelectValue :placeholder="t('ownSettings')">
+                  {{ preset?.name ?? t('ownSettings') }}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="p in library.presets" :key="p.id" :value="p.id">

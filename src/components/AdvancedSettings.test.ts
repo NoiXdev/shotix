@@ -132,6 +132,24 @@ describe('AdvancedSettings', () => {
     expect(lib.working.presetId).toBe(lib.presets[2].id)
   })
 
+  it('saving the selected preset under a new name shows the new name', async () => {
+    const lib = useTestLibrary()
+    const wrapper = await mountOpen()
+    await wrapper.get('[data-testid="preset-save"]').trigger('click')
+    await nextTick()
+    const name = document.body.querySelector<HTMLInputElement>('#save-name')!
+    name.value = 'Standard 2026'
+    name.dispatchEvent(new Event('input'))
+    await nextTick()
+    const save = [...document.body.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Save',
+    )!
+    save.click()
+    await nextTick()
+    expect(lib.presets[0].name).toBe('Standard 2026')
+    expect(wrapper.get('[aria-label="Preset"]').text()).toBe('Standard 2026')
+  })
+
   it('the update switch and the browser setting write the library', async () => {
     vi.mocked(api.detectBrowsers).mockResolvedValue([])
     const lib = useTestLibrary()
