@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use shotix_core::browser::{self, BrowserError, Progress};
 use shotix_core::engine::{self, Job};
 use shotix_core::events::{Event, Summary};
@@ -404,12 +404,36 @@ fn exchange_file_name(file: &ExchangeFile) -> String {
     format!("{stem}.shotix.json")
 }
 
-/// Asks where to save `file`; false when the dialog was cancelled.
+/// What an export writes: a collection or a preset of the library.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum ExportKind {
+    Collection,
+    Preset,
+}
+
+/// The exchange file for the item `id` of `lib`. The core builds it, so the
+/// machine-specific output folder is never written.
+fn export_file(lib: &Library, kind: ExportKind, id: &str) -> Result<ExchangeFile, String> {
+    match kind {
+        ExportKind::Collection => exchange::export_collection(lib, id)
+            .ok_or_else(|| format!("no collection with the id {id}")),
+        ExportKind::Preset => {
+            exchange::export_preset(lib, id).ok_or_else(|| format!("no preset with the id {id}"))
+        }
+    }
+}
+
+/// Asks where to save the collection or preset `id` of `library` as an
+/// exchange file; false when the dialog was cancelled.
 #[tauri::command]
 pub async fn export_exchange<R: Runtime>(
     app: AppHandle<R>,
-    file: ExchangeFile,
+    library: Library,
+    kind: ExportKind,
+    id: String,
 ) -> Result<bool, String> {
+    let file = export_file(&library, kind, &id)?;
     let picked = dialog_result(|done| {
         app.dialog()
             .file()
@@ -765,6 +789,56 @@ mod tests {
         let p = lib.find_preset_by_name("Imported").unwrap();
         assert_eq!(p.settings.out, root.path().join("pics/Shotix"));
         assert_eq!(p.settings.dpr, 2.0);
+    }
+
+    #[test]
+    fn exported_files_never_carry_the_output_folder() {
+        use shotix_core::library::Collection;
+        let root = tempfile::tempdir().unwrap();
+        let pics = root.path().join("pics");
+        let mut lib = Library::default_for(&pics);
+        lib.collections.push(Collection {
+            id: "linked".into(),
+            name: "Linked".into(),
+            urls: vec!["https://example.com/".into()],
+            settings: None,
+            preset_id: Some("standard".into()),
+        });
+        lib.collections.push(Collection {
+            id: "own".into(),
+            name: "Own".into(),
+            urls: vec!["https://example.com/".into()],
+            settings: Some(settings(&pics.join("own"))),
+            preset_id: None,
+        });
+        let cases = [
+            (ExportKind::Collection, "linked"),
+            (ExportKind::Collection, "own"),
+            (ExportKind::Preset, "standard"),
+        ];
+        for (kind, id) in cases {
+            let file = export_file(&lib, kind, id).unwrap();
+            let path = root.path().join(format!("{id}.shotix.json"));
+            exchange::write_exchange(&path, &file).unwrap();
+            let text = std::fs::read_to_string(&path).unwrap();
+            let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+            assert!(v["settings"].is_object(), "{text}");
+            assert!(v["settings"].get("out").is_none(), "{text}");
+            assert!(!text.contains("\"out\""), "{text}");
+            assert!(!text.contains(pics.to_str().unwrap()), "{text}");
+        }
+        assert_eq!(
+            export_file(&lib, ExportKind::Collection, "standard").unwrap_err(),
+            "no collection with the id standard"
+        );
+        assert_eq!(
+            export_file(&lib, ExportKind::Preset, "gone").unwrap_err(),
+            "no preset with the id gone"
+        );
+        // The front end names the kind in lowercase.
+        let kinds: Vec<ExportKind> =
+            serde_json::from_value(serde_json::json!(["collection", "preset"])).unwrap();
+        assert_eq!(kinds, [ExportKind::Collection, ExportKind::Preset]);
     }
 
     #[test]

@@ -6,6 +6,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import type {
   EngineEvent,
   ExchangeFile,
+  ExportKind,
   ImportChoice,
   ImportResult,
   Library,
@@ -83,9 +84,13 @@ export function pickBrowser(): Promise<string | null> {
   return invoke('pick_browser')
 }
 
-/** Asks where to save `file`; `false` when cancelled. */
-export function exportExchange(file: ExchangeFile): Promise<boolean> {
-  return invoke('export_exchange', { file })
+/**
+ * Asks where to save the collection or preset `id` of `library` as an
+ * exchange file; `false` when cancelled. The backend builds the file, so the
+ * machine-specific output folder never leaves the machine.
+ */
+export function exportExchange(library: Library, kind: ExportKind, id: string): Promise<boolean> {
+  return invoke('export_exchange', { library, kind, id })
 }
 
 /** Asks for an exchange file and reports its conflict; `null` when cancelled. */

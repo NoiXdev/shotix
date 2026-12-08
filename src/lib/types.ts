@@ -137,6 +137,9 @@ export type ExchangeFile = { schema: number } & (
   | { kind: 'preset'; name: string; settings: ExchangeSettings }
 )
 
+/** `commands::ExportKind` (lowercase): what an export writes. */
+export type ExportKind = 'collection' | 'preset'
+
 /** `exchange::Conflict` (tagged on `kind`, kebab-case). */
 export type Conflict =
   | { kind: 'none' }
