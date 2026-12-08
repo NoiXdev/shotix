@@ -17,16 +17,22 @@ pub enum LibraryError {
     LastPreset,
 }
 
-#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+// Forward compatibility: every field a later version adds must have a default,
+// so an older schema-1 file still loads instead of being moved aside. The
+// nested types are `#[serde(default)]`; the top-level `Library` defaults depend
+// on the pictures folder and are filled in by `Library::parse`. Unknown fields
+// are ignored.
+
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Preset {
     pub id: String,
     pub name: String,
     pub settings: Settings,
 }
 
-#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Collection {
     pub id: String,
     pub name: String,
@@ -35,8 +41,8 @@ pub struct Collection {
     pub preset_id: Option<String>,
 }
 
-#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Working {
     pub collection_id: Option<String>,
     pub preset_id: Option<String>,
@@ -68,6 +74,16 @@ pub struct Library {
     pub browser: BrowserChoice,
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum ReadError {
+    #[error("cannot read the library: {0}")]
+    Io(#[from] io::Error),
+    #[error("the library is not valid: {0}")]
+    Invalid(#[from] serde_json::Error),
+    #[error("the library was written by a newer version (schema {found})")]
+    TooNew { found: u32 },
+}
+
 #[derive(Debug)]
 pub enum LoadOutcome {
     Fresh,
@@ -90,15 +106,19 @@ impl Library {
         uuid::Uuid::new_v4().to_string()
     }
 
+    fn standard_preset(pictures_dir: &Path) -> Preset {
+        Preset {
+            id: "standard".into(),
+            name: "Standard".into(),
+            settings: Settings::gui_default(pictures_dir),
+        }
+    }
+
     pub fn default_for(pictures_dir: &Path) -> Library {
         let settings = Settings::gui_default(pictures_dir);
         Library {
             schema: LIBRARY_SCHEMA,
-            presets: vec![Preset {
-                id: "standard".into(),
-                name: "Standard".into(),
-                settings: settings.clone(),
-            }],
+            presets: vec![Self::standard_preset(pictures_dir)],
             collections: vec![],
             size_chips: vec!["1520x949".into(), "390x774".into(), "1920x1080".into()],
             working: Working {
@@ -114,26 +134,53 @@ impl Library {
         }
     }
 
+    /// Loads the library for the app: an unreadable file is moved aside and the
+    /// defaults are returned instead.
     pub fn load(path: &Path, pictures_dir: &Path) -> (Library, LoadOutcome) {
         let default = || Library::default_for(pictures_dir);
-        let bytes = match std::fs::read(path) {
-            Ok(b) => b,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return (default(), LoadOutcome::Fresh);
-            }
-            Err(_) => return (default(), Self::recover(path)),
-        };
-        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes)
-            && let Some(found) = v.get("schema").and_then(|s| s.as_u64())
+        match Self::load_read_only(path, pictures_dir) {
+            Ok(Some(lib)) => (lib, LoadOutcome::Loaded),
+            Ok(None) => (default(), LoadOutcome::Fresh),
+            Err(ReadError::TooNew { found }) => (default(), LoadOutcome::TooNew { found }),
+            Err(_) => (default(), Self::recover(path)),
+        }
+    }
+
+    /// Loads the library without ever writing, renaming or moving the file.
+    /// `None` means there is no library file yet.
+    pub fn load_read_only(path: &Path, pictures_dir: &Path) -> Result<Option<Library>, ReadError> {
+        match std::fs::read(path) {
+            Ok(bytes) => Self::parse(&bytes, pictures_dir).map(Some),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Parses a library file. Missing top-level fields take the defaults of
+    /// `default_for(pictures_dir)`, and an empty preset list gets the Standard preset.
+    fn parse(bytes: &[u8], pictures_dir: &Path) -> Result<Library, ReadError> {
+        let mut value: serde_json::Value = serde_json::from_slice(bytes)?;
+        if let Some(found) = value.get("schema").and_then(|s| s.as_u64())
             && found > u64::from(LIBRARY_SCHEMA)
         {
             let found = u32::try_from(found).unwrap_or(u32::MAX);
-            return (default(), LoadOutcome::TooNew { found });
+            return Err(ReadError::TooNew { found });
         }
-        match serde_json::from_slice::<Library>(&bytes) {
-            Ok(lib) => (lib, LoadOutcome::Loaded),
-            Err(_) => (default(), Self::recover(path)),
+        if let (Some(fields), serde_json::Value::Object(defaults)) = (
+            value.as_object_mut(),
+            serde_json::to_value(Library::default_for(pictures_dir))?,
+        ) {
+            for (key, default) in defaults {
+                if key != "schema" {
+                    fields.entry(key).or_insert(default);
+                }
+            }
         }
+        let mut lib: Library = serde_json::from_value(value)?;
+        if lib.presets.is_empty() {
+            lib.presets.push(Self::standard_preset(pictures_dir));
+        }
+        Ok(lib)
     }
 
     /// Moves an unreadable library aside to a fresh `.broken-<ts>` name so neither it
@@ -182,9 +229,9 @@ impl Library {
         c.preset_id
             .as_deref()
             .and_then(|id| self.presets.iter().find(|p| p.id == id))
-            .unwrap_or(&self.presets[0])
-            .settings
-            .clone()
+            .or_else(|| self.presets.first())
+            .map(|p| p.settings.clone())
+            .unwrap_or_default()
     }
 
     pub fn find_preset_by_name(&self, name: &str) -> Option<&Preset> {
@@ -389,6 +436,127 @@ mod tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         assert_eq!(names, vec!["library.json"]);
+    }
+
+    fn files_in(dir: &Path) -> Vec<String> {
+        let mut names: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn empty_presets_get_the_standard_preset_on_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.json");
+        let mut lib = Library::default_for(pics());
+        lib.presets.clear();
+        lib.save(&path).unwrap();
+        let (loaded, outcome) = Library::load(&path, pics());
+        assert!(matches!(outcome, LoadOutcome::Loaded));
+        assert_eq!(loaded.presets.len(), 1);
+        assert_eq!(loaded.presets[0].name, "Standard");
+        assert_eq!(loaded.presets[0].settings, Settings::gui_default(pics()));
+    }
+
+    #[test]
+    fn effective_settings_never_panics_without_presets() {
+        let mut lib = Library::default_for(pics());
+        lib.presets.clear();
+        let c = Collection {
+            id: "c".into(),
+            name: "c".into(),
+            urls: vec![],
+            settings: None,
+            preset_id: Some("missing".into()),
+        };
+        assert_eq!(lib.effective_settings(&c), Settings::default());
+    }
+
+    #[test]
+    fn missing_and_unknown_fields_still_load() {
+        // A schema-1 file without fields a later version added, and with a field
+        // this version does not know.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.json");
+        let json = r#"{
+            "schema": 1,
+            "presets": [{"id": "p", "name": "P", "futurePresetField": 1}],
+            "collections": [{"id": "c", "name": "C", "futureCollectionField": true}],
+            "working": {"urls": "https://a.test", "futureWorkingField": []},
+            "futureLibraryField": {"x": 1}
+        }"#;
+        std::fs::write(&path, json).unwrap();
+        let (lib, outcome) = Library::load(&path, pics());
+        assert!(matches!(outcome, LoadOutcome::Loaded), "{outcome:?}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), json);
+        assert_eq!(files_in(dir.path()), ["library.json"]);
+
+        let defaults = Library::default_for(pics());
+        assert_eq!(lib.presets[0].settings, Settings::default());
+        assert_eq!(lib.collections[0].urls, Vec::<String>::new());
+        assert_eq!(lib.collections[0].preset_id, None);
+        assert_eq!(lib.working.urls, "https://a.test");
+        assert_eq!(lib.size_chips, defaults.size_chips);
+        assert!(lib.update_check);
+        assert_eq!(lib.browser, BrowserChoice::Builtin);
+    }
+
+    #[test]
+    fn missing_working_state_uses_the_pictures_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.json");
+        std::fs::write(&path, r#"{"schema":1}"#).unwrap();
+        let (lib, outcome) = Library::load(&path, pics());
+        assert!(matches!(outcome, LoadOutcome::Loaded), "{outcome:?}");
+        assert_eq!(lib, Library::default_for(pics()));
+    }
+
+    #[test]
+    fn read_only_load_of_a_missing_file_is_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.json");
+        assert!(matches!(Library::load_read_only(&path, pics()), Ok(None)));
+        assert!(files_in(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn read_only_load_never_touches_a_corrupt_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.json");
+        std::fs::write(&path, "{oops").unwrap();
+        assert!(matches!(
+            Library::load_read_only(&path, pics()),
+            Err(ReadError::Invalid(_))
+        ));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{oops");
+        assert_eq!(files_in(dir.path()), ["library.json"]);
+    }
+
+    #[test]
+    fn read_only_load_rejects_a_newer_schema() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.json");
+        std::fs::write(&path, r#"{"schema":2}"#).unwrap();
+        assert!(matches!(
+            Library::load_read_only(&path, pics()),
+            Err(ReadError::TooNew { found: 2 })
+        ));
+    }
+
+    #[test]
+    fn read_only_load_normalises_like_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.json");
+        let mut lib = Library::default_for(pics());
+        lib.presets.clear();
+        lib.language = Some("pl".into());
+        lib.save(&path).unwrap();
+        let loaded = Library::load_read_only(&path, pics()).unwrap().unwrap();
+        assert_eq!(loaded.language.as_deref(), Some("pl"));
+        assert_eq!(loaded.presets[0].name, "Standard");
     }
 
     #[test]
