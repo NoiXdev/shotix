@@ -39,8 +39,20 @@ const selected = computed(() =>
 const modified = computed(() => isModified(library.value))
 const error = ref<string | null>(null)
 
-function select(id: unknown) {
-  selectCollection(library.value, id === NONE ? null : String(id))
+// Loading another collection replaces the working state, so unsaved changes
+// are only dropped after asking. "No collection" only unlinks, so it never asks.
+const pendingSelect = ref<string | null>(null)
+
+function select(value: unknown) {
+  const id = value === NONE ? null : String(value)
+  if (id === library.value.working.collectionId) return
+  if (id !== null && modified.value) pendingSelect.value = id
+  else selectCollection(library.value, id)
+}
+
+function discardAndSelect() {
+  if (pendingSelect.value !== null) selectCollection(library.value, pendingSelect.value)
+  pendingSelect.value = null
 }
 
 // Save, save as, new and rename share one dialog.
@@ -62,6 +74,12 @@ const dialog = computed(() => {
   return { kind: 'collection' as const, name, ownSettings }
 })
 
+/** Collection names stay unique; overwriting or renaming the selected one may keep its name. */
+function nameTaken(name: string) {
+  const keep = mode.value === 'save' || mode.value === 'rename' ? selected.value?.id : undefined
+  return library.value.collections.some((c) => c.name === name && c.id !== keep)
+}
+
 function onSave({ name, checked }: { name: string; checked: boolean }) {
   const lib = library.value
   if (mode.value === 'rename') {
@@ -81,7 +99,10 @@ function onSave({ name, checked }: { name: string; checked: boolean }) {
 function duplicate() {
   const c = selected.value
   if (!c) return
-  const id = duplicateCollection(library.value, c.id, t('copyName', { name: c.name }))
+  const names = new Set(library.value.collections.map((c) => c.name))
+  let name = t('copyName', { name: c.name })
+  for (let n = 2; names.has(name); n++) name = t('copyNameNumbered', { name: c.name, n })
+  const id = duplicateCollection(library.value, c.id, name)
   // The copy equals the original, so the working state (edits included) moves over.
   if (id) library.value.working.collectionId = id
 }
@@ -134,7 +155,7 @@ async function applyImport(result: ImportResult, choice: ImportChoice) {
       result.conflict.kind === 'collection-name-exists' && choice === 'replace'
         ? result.conflict.collectionId
         : next.collections.find((c) => !before.has(c.id))?.id
-    if (id) selectCollection(next, id)
+    if (id) select(id)
   } catch (e) {
     error.value = String(e)
   }
@@ -224,7 +245,16 @@ function clearError() {
       :name="dialog.name"
       :own-settings="dialog.ownSettings"
       :preset-selected="library.working.presetId !== null"
+      :is-taken="nameTaken"
       @save="onSave"
+    />
+    <ConfirmDialog
+      :open="pendingSelect !== null"
+      :title="t('discardChanges')"
+      :confirm-label="t('discard')"
+      tone="danger"
+      @update:open="(o: boolean) => !o && (pendingSelect = null)"
+      @confirm="discardAndSelect"
     />
     <ConfirmDialog
       v-model:open="confirmDelete"

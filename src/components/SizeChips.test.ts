@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { i18n } from '../i18n'
 import { mountI18n, useTestLibrary } from '../test/fixtures'
 import SizeChips from './SizeChips.vue'
 
@@ -65,4 +66,15 @@ describe('SizeChips', () => {
       ['1366 × 768', 'true'],
     ])
   })
+
+  it('the remove label is localised as a whole', async () => {
+    useTestLibrary()
+    i18n.global.locale.value = 'de'
+    const wrapper = mountI18n(SizeChips)
+    expect(wrapper.find('[aria-label="390 × 774 entfernen"]').exists()).toBe(true)
+  })
+})
+
+afterEach(() => {
+  i18n.global.locale.value = 'en'
 })

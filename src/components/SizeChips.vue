@@ -76,7 +76,7 @@ function leave() {
           type="button"
           class="h-full rounded-r-md pr-2.5 opacity-50 hover:opacity-100"
           :title="t('remove')"
-          :aria-label="`${t('remove')} ${label(size)}`"
+          :aria-label="t('removeSize', { size: label(size) })"
           @click="removeSizeChip(library, size)"
         >
           ×

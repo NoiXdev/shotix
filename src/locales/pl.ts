@@ -17,11 +17,14 @@ const pl: Messages = {
   rename: 'Zmień nazwę…',
   duplicate: 'Duplikuj',
   copyName: '{name} (kopia)',
+  copyNameNumbered: '{name} (kopia {n})',
   renameTitle: 'Zmień nazwę kolekcji',
   exportFile: 'Eksportuj…',
   importFile: 'Importuj…',
   delete: 'Usuń',
   deleteConfirm: 'Usunąć „{name}”? Tej operacji nie można cofnąć.',
+  discardChanges: 'Odrzucić niezapisane zmiany?',
+  discard: 'Odrzuć',
   usesPreset: 'używa szablonu',
   ownSettings: 'własne ustawienia',
   urlsCount: '{n} adres URL | {n} adresy URL | {n} adresów URL',
@@ -29,9 +32,11 @@ const pl: Messages = {
   // Save dialog
   saveTitle: 'Zapisz kolekcję',
   name: 'Nazwa',
+  nameExists: 'Ta nazwa jest już zajęta.',
   withSettings: 'Zapisz też ustawienia',
   withSettingsHint:
     'Rozmiary, schemat kolorów i ustawienia zaawansowane będą wtedy częścią kolekcji. Bez zaznaczenia kolekcja używa bieżącego szablonu.',
+  withSettingsForced: 'Nie wybrano szablonu, więc ustawienia zostaną zapisane razem z kolekcją.',
 
   // Import conflicts
   importTitle: 'Import',
@@ -48,6 +53,7 @@ const pl: Messages = {
   sizes: 'Rozmiary',
   custom: '+ własny',
   remove: 'Usuń',
+  removeSize: 'Usuń {size}',
   theme: 'Schemat kolorów',
   light: 'Jasny',
   dark: 'Ciemny',
@@ -63,10 +69,11 @@ const pl: Messages = {
   asNewPreset: 'Zapisz jako nowy szablon',
   dpr: 'Gęstość pikseli',
   wait: 'Dodatkowy czas oczekiwania (ms)',
+  invalidWait: 'Podaj liczbę całkowitą milisekund (0 lub więcej).',
   mobile: 'Widok mobilny (dotyk) poniżej 768\u00a0px',
   hide: 'Dodatkowo ukryj (selektory CSS)',
   cookies: 'Ustaw pliki cookie przed wczytaniem',
-  invalidCookie: 'Nieprawidłowy plik cookie: {cookie} (oczekiwano nazwa=wartość)',
+  invalidCookie: 'Nieprawidłowy plik cookie: {cookie} (oczekiwano formatu nazwa=wartość)',
   storage: 'Klucz localStorage dla schematu kolorów',
   out: 'Folder docelowy',
   pick: 'Wybierz…',
@@ -105,6 +112,7 @@ const pl: Messages = {
     'Nie udało się wczytać kolekcji i szablonów: {error}. Zmiany nie zostaną zapisane.',
   recoveredNotice:
     'Zapisane kolekcje i szablony były uszkodzone i zostały zresetowane. Stary plik zachowano jako {path}.',
+  saveFailed: 'Nie udało się zapisać zmian: {error}',
 
   // Update notice
   updateTitle: 'Dostępna jest wersja {v}',

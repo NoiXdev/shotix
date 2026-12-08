@@ -98,4 +98,46 @@ describe('SaveDialog', () => {
     expect(checkbox()!.getAttribute('aria-checked')).toBe('true')
     expect(checkbox()!.hasAttribute('disabled')).toBe(true)
   })
+
+  it('a name in use shows an error and cannot be saved', async () => {
+    const isTaken = (name: string, checked: boolean) =>
+      name === 'Shop' || (checked && name === 'Standard')
+    const w = await open({ kind: 'preset', name: 'Standard', presetSelected: true, isTaken })
+    expect(document.body.querySelector('[role="alert"]')).toBeNull()
+    expect(button('Save').disabled).toBe(false)
+
+    // Ticking "as new" makes the current name a clash.
+    checkbox()!.click()
+    await nextTick()
+    expect(document.body.querySelector('[role="alert"]')!.textContent!.trim()).toBe(
+      'This name is already taken.',
+    )
+    expect(nameInput().getAttribute('aria-invalid')).toBe('true')
+    expect(button('Save').disabled).toBe(true)
+
+    nameInput().value = ' Shop '
+    nameInput().dispatchEvent(new Event('input'))
+    checkbox()!.click()
+    await nextTick()
+    expect(button('Save').disabled).toBe(true)
+    nameInput().closest('form')!.dispatchEvent(new Event('submit'))
+    await nextTick()
+    expect(w.emitted('save')).toBeUndefined()
+  })
+
+  it('explains a forced "save settings with it"', async () => {
+    let w = await open({
+      kind: 'collection',
+      name: 'Shop',
+      ownSettings: false,
+      presetSelected: false,
+    })
+    expect(document.body.textContent).toContain(
+      'No preset is selected, so the settings are saved with the collection.',
+    )
+    w.unmount()
+    w = await open({ kind: 'collection', name: 'Shop', ownSettings: false, presetSelected: true })
+    expect(document.body.textContent).not.toContain('No preset is selected')
+    w.unmount()
+  })
 })

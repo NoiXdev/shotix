@@ -150,4 +150,17 @@ describe('App', () => {
       vi.restoreAllMocks()
     }
   })
+
+  it('shows a failed save', async () => {
+    const wrapper = await mountApp()
+    expect(wrapper.find('[data-testid="save-error"]').exists()).toBe(false)
+    useLibrary().saveError.value = 'cannot save the library: disk full'
+    await nextTick()
+    const notice = wrapper.get('[data-testid="save-error"]')
+    expect(notice.attributes('role')).toBe('alert')
+    expect(notice.text()).toBe(
+      'Your changes could not be saved: cannot save the library: disk full',
+    )
+    useLibrary().saveError.value = null
+  })
 })

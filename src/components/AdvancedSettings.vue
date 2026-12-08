@@ -48,9 +48,17 @@ const confirmDelete = ref(false)
 /** Kept while the dialog closes, after the preset is gone. */
 const deleteName = ref('')
 const presetNotice = ref<string | null>(null)
+const presetError = ref<string | null>(null)
 
 function onPresetSave({ name, checked }: { name: string; checked: boolean }) {
   savePreset(library.value, { name, asNew: checked })
+}
+
+/** Preset names stay unique; updating the selected preset may keep its own name. */
+function presetNameTaken(name: string, asNew: boolean) {
+  return library.value.presets.some(
+    (p) => p.name === name && (asNew || p.id !== library.value.working.presetId),
+  )
 }
 
 const presetMenu = computed<DropdownItem[]>(() => [
@@ -72,16 +80,18 @@ const presetMenu = computed<DropdownItem[]>(() => [
 
 async function exportPreset() {
   presetNotice.value = null
+  presetError.value = null
   if (!preset.value) return
   try {
     await api.exportExchange(library.value, 'preset', preset.value.id)
   } catch (e) {
-    presetNotice.value = String(e)
+    presetError.value = String(e)
   }
 }
 
 function askDelete() {
   presetNotice.value = null
+  presetError.value = null
   if (library.value.presets.length <= 1) {
     presetNotice.value = t('lastPresetHint')
     return
@@ -97,10 +107,27 @@ function doDelete() {
 
 // Numbers
 const dpr = computed(() => String(settings.value.dpr))
+// The wait field keeps its text; only whole milliseconds (0 or more) reach the settings.
+const waitText = ref(String(settings.value.wait))
+const waitError = ref(false)
+watch(
+  () => settings.value.wait,
+  (wait) => {
+    if (waitError.value || Number(waitText.value) !== wait) {
+      waitText.value = String(wait)
+      waitError.value = false
+    }
+  },
+)
 function setWait(value: string | number) {
-  const n = Number(value)
-  if (Number.isInteger(n) && n >= 0) settings.value.wait = n
+  waitText.value = String(value)
+  const text = waitText.value.trim()
+  waitError.value = !/^\d+$/.test(text)
+  if (!waitError.value) settings.value.wait = Number(text)
 }
+
+// An own browser that cannot be started is also flagged while collapsed.
+const browserInvalid = ref(false)
 
 // Text fields with their own syntax keep the text as typed and write the
 // settings when it parses; a preset or collection switch refills them.
@@ -201,6 +228,9 @@ async function pickOut() {
         <p v-if="presetNotice" role="status" class="text-xs text-muted-foreground">
           {{ presetNotice }}
         </p>
+        <p v-if="presetError" role="alert" class="text-xs text-destructive">
+          {{ presetError }}
+        </p>
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div class="flex flex-col gap-1.5">
@@ -223,12 +253,17 @@ async function pickOut() {
           }}</label>
           <Input
             id="wait"
-            :model-value="settings.wait"
+            :model-value="waitText"
             type="number"
             min="0"
             step="250"
+            :aria-invalid="waitError"
+            aria-describedby="wait-error"
             @update:model-value="setWait"
           />
+          <p v-if="waitError" id="wait-error" role="alert" class="text-xs text-destructive">
+            {{ t('invalidWait') }}
+          </p>
         </div>
       </div>
       <label class="flex items-center gap-2.5">
@@ -291,13 +326,25 @@ async function pickOut() {
         <Switch v-model="library.updateCheck" size="sm" data-testid="update-check" />
         {{ t('checkUpdates') }}
       </label>
-      <BrowserSetting v-model="library.browser" />
     </div>
+    <!-- Always mounted, so its check of an own browser also runs while collapsed. -->
+    <div v-show="open" class="mt-4">
+      <BrowserSetting v-model="library.browser" v-model:invalid="browserInvalid" />
+    </div>
+    <p
+      v-if="!open && browserInvalid"
+      data-testid="browser-warning"
+      role="alert"
+      class="mt-2 text-xs text-destructive"
+    >
+      {{ t('browserInvalid') }}
+    </p>
     <SaveDialog
       v-model:open="presetDialog"
       kind="preset"
       :name="preset?.name ?? ''"
       :preset-selected="preset !== undefined"
+      :is-taken="presetNameTaken"
       @save="onPresetSave"
     />
     <ConfirmDialog

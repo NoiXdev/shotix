@@ -21,6 +21,8 @@ const props = defineProps<{
   ownSettings?: boolean | null
   /** Whether a preset is selected (to link, or to update). */
   presetSelected?: boolean
+  /** Whether saving under `name` (trimmed) with the checkbox as `checked` would clash. */
+  isTaken?: (name: string, checked: boolean) => boolean
 }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ save: [value: { name: string; checked: boolean }] }>()
@@ -47,7 +49,8 @@ const title = computed(() =>
       : t('renameTitle'),
 )
 
-const valid = computed(() => draft.value.trim() !== '')
+const taken = computed(() => props.isTaken?.(draft.value.trim(), checked.value) ?? false)
+const valid = computed(() => draft.value.trim() !== '' && !taken.value)
 
 function save() {
   if (!valid.value) return
@@ -64,14 +67,23 @@ function save() {
         <label for="save-name" class="text-xs font-medium text-muted-foreground">{{
           t('name')
         }}</label>
-        <Input id="save-name" v-model="draft" autocomplete="off" />
+        <Input
+          id="save-name"
+          v-model="draft"
+          autocomplete="off"
+          :aria-invalid="taken"
+          aria-describedby="save-name-error"
+        />
+        <p v-if="taken" id="save-name-error" role="alert" class="text-xs text-destructive">
+          {{ t('nameExists') }}
+        </p>
       </div>
       <label v-if="kind !== 'rename'" class="flex items-start gap-2.5">
         <Checkbox v-model="checked" class="mt-0.5" :disabled="forced" />
         <span class="grid gap-0.5">
           <span>{{ kind === 'collection' ? t('withSettings') : t('asNewPreset') }}</span>
           <span v-if="kind === 'collection'" class="text-xs text-muted-foreground">{{
-            t('withSettingsHint')
+            forced ? t('withSettingsForced') : t('withSettingsHint')
           }}</span>
         </span>
       </label>

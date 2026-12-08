@@ -16,11 +16,14 @@ const en = {
   rename: 'Rename…',
   duplicate: 'Duplicate',
   copyName: '{name} (copy)',
+  copyNameNumbered: '{name} (copy {n})',
   renameTitle: 'Rename collection',
   exportFile: 'Export…',
   importFile: 'Import…',
   delete: 'Delete',
   deleteConfirm: 'Delete “{name}”? This cannot be undone.',
+  discardChanges: 'Discard unsaved changes?',
+  discard: 'Discard',
   usesPreset: 'uses preset',
   ownSettings: 'own settings',
   urlsCount: '{n} URL | {n} URLs',
@@ -28,9 +31,11 @@ const en = {
   // Save dialog
   saveTitle: 'Save collection',
   name: 'Name',
+  nameExists: 'This name is already taken.',
   withSettings: 'Save settings with it',
   withSettingsHint:
     'Sizes, colour scheme and advanced settings then belong to the collection. Unticked, it uses the current preset.',
+  withSettingsForced: 'No preset is selected, so the settings are saved with the collection.',
 
   // Import conflicts
   importTitle: 'Import',
@@ -47,6 +52,7 @@ const en = {
   sizes: 'Sizes',
   custom: '+ custom',
   remove: 'Remove',
+  removeSize: 'Remove {size}',
   theme: 'Colour scheme',
   light: 'Light',
   dark: 'Dark',
@@ -62,6 +68,7 @@ const en = {
   asNewPreset: 'Save as a new preset',
   dpr: 'Pixel density',
   wait: 'Extra wait (ms)',
+  invalidWait: 'Enter a whole number of milliseconds (0 or more).',
   mobile: 'Mobile rendering (touch) below 768\u00a0px',
   hide: 'Also hide (CSS selectors)',
   cookies: 'Set cookies before loading',
@@ -103,6 +110,7 @@ const en = {
     'Your collections and presets could not be loaded: {error}. Changes will not be saved.',
   recoveredNotice:
     'Your saved collections and presets were damaged and have been reset. The old file was kept as {path}.',
+  saveFailed: 'Your changes could not be saved: {error}',
 
   // Update notice
   updateTitle: 'Version {v} is out',

@@ -15,11 +15,14 @@ const de: Messages = {
   rename: 'Umbenennen …',
   duplicate: 'Duplizieren',
   copyName: '{name} (Kopie)',
+  copyNameNumbered: '{name} (Kopie {n})',
   renameTitle: 'Sammlung umbenennen',
   exportFile: 'Exportieren …',
   importFile: 'Importieren …',
   delete: 'Löschen',
   deleteConfirm: '„{name}“ löschen? Das lässt sich nicht rückgängig machen.',
+  discardChanges: 'Ungespeicherte Änderungen verwerfen?',
+  discard: 'Verwerfen',
   usesPreset: 'nutzt Vorlage',
   ownSettings: 'eigene Einstellungen',
   urlsCount: '{n} URL | {n} URLs',
@@ -27,9 +30,12 @@ const de: Messages = {
   // Save dialog
   saveTitle: 'Sammlung speichern',
   name: 'Name',
+  nameExists: 'Diesen Namen gibt es schon.',
   withSettings: 'Einstellungen mitspeichern',
   withSettingsHint:
     'Größen, Farbschema und erweiterte Einstellungen gehören dann zur Sammlung. Ohne Haken nutzt sie die aktuelle Vorlage.',
+  withSettingsForced:
+    'Es ist keine Vorlage gewählt, daher werden die Einstellungen mit der Sammlung gespeichert.',
 
   // Import conflicts
   importTitle: 'Importieren',
@@ -46,6 +52,7 @@ const de: Messages = {
   sizes: 'Größen',
   custom: '+ eigene',
   remove: 'Entfernen',
+  removeSize: '{size} entfernen',
   theme: 'Farbschema',
   light: 'Hell',
   dark: 'Dunkel',
@@ -61,6 +68,7 @@ const de: Messages = {
   asNewPreset: 'Als neue Vorlage speichern',
   dpr: 'Pixeldichte',
   wait: 'Extra warten (ms)',
+  invalidWait: 'Gib eine ganze Zahl an Millisekunden ein (0 oder mehr).',
   mobile: 'Mobil-Darstellung (Touch) unter 768\u00a0px',
   hide: 'Zusätzlich ausblenden (CSS-Selektoren)',
   cookies: 'Cookies vor dem Laden setzen',
@@ -102,6 +110,7 @@ const de: Messages = {
     'Deine Sammlungen und Vorlagen ließen sich nicht laden: {error}. Änderungen werden nicht gespeichert.',
   recoveredNotice:
     'Deine gespeicherten Sammlungen und Vorlagen waren beschädigt und wurden zurückgesetzt. Die alte Datei liegt jetzt unter {path}.',
+  saveFailed: 'Deine Änderungen ließen sich nicht speichern: {error}',
 
   // Update notice
   updateTitle: 'Version {v} ist da',

@@ -12,7 +12,7 @@ import { brixCatalogue, brixLabels, detectLanguage, i18n, type Lang } from './i1
 import * as api from './lib/api'
 import { useLibrary } from './lib/useLibrary'
 
-const { lib, outcome, movedTo, loadError, load } = useLibrary()
+const { lib, outcome, movedTo, loadError, saveError, load } = useLibrary()
 const { t } = useI18n()
 
 // Language: the saved choice, else the system's; a change is stored.
@@ -95,6 +95,14 @@ onBeforeUnmount(() => {
         class="rounded-lg border border-border bg-muted p-3 text-xs"
       >
         {{ notice }}
+      </p>
+      <p
+        v-if="saveError"
+        data-testid="save-error"
+        role="alert"
+        class="rounded-lg border border-destructive bg-destructive/10 p-3 text-xs text-destructive"
+      >
+        {{ t('saveFailed', { error: saveError }) }}
       </p>
       <CollectionBar />
       <UrlField v-model="lib.working.urls" />

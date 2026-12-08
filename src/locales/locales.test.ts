@@ -38,6 +38,7 @@ const NAMED = {
   error: 'denied',
   path: '/tmp/x',
   cookie: 'novalue',
+  size: '390 × 774',
 }
 
 function use(lang: Lang) {
@@ -114,6 +115,14 @@ describe('catalogues', () => {
       'invalidCookie',
       'confirm',
       'importTitle',
+      'discardChanges',
+      'discard',
+      'nameExists',
+      'copyNameNumbered',
+      'saveFailed',
+      'withSettingsForced',
+      'invalidWait',
+      'removeSize',
     ]
     for (const key of required) expect(messages.en, key).toHaveProperty(key)
     // `more` became `advanced`.

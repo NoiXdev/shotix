@@ -80,4 +80,29 @@ describe('BrowserSetting', () => {
       [{ mode: 'custom', path: '/picked/chrome' }],
     ])
   })
+
+  it('a failed Choose … shows why', async () => {
+    vi.mocked(api.probeBrowser).mockResolvedValue('Chrome 1')
+    vi.mocked(api.pickBrowser).mockRejectedValue('the dialog could not be opened')
+    const wrapper = mountI18n(BrowserSetting, {
+      props: { modelValue: { mode: 'custom', path: '/old' } },
+    })
+    await flushPromises()
+    await wrapper.get('[data-testid="browser-pick"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('the dialog could not be opened')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('reports whether the own browser is unusable', async () => {
+    vi.mocked(api.probeBrowser).mockRejectedValue('no')
+    const wrapper = mountI18n(BrowserSetting, {
+      props: { modelValue: { mode: 'custom', path: '/nope' } },
+    })
+    await flushPromises()
+    expect(wrapper.emitted('update:invalid')!.at(-1)).toEqual([true])
+    await wrapper.setProps({ modelValue: { mode: 'builtin' } })
+    await flushPromises()
+    expect(wrapper.emitted('update:invalid')!.at(-1)).toEqual([false])
+  })
 })

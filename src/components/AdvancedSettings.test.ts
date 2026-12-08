@@ -142,4 +142,69 @@ describe('AdvancedSettings', () => {
     await flushPromises()
     expect(lib.browser).toEqual({ mode: 'custom', path: '' })
   })
+
+  it('wait accepts whole milliseconds only', async () => {
+    const lib = useTestLibrary()
+    lib.working.settings.wait = 500
+    const wrapper = await mountOpen()
+    const wait = wrapper.get('#wait')
+    for (const bad of ['', '-5', '1.5']) {
+      await wait.setValue(bad)
+      expect(wrapper.get('#wait-error').text(), bad).toBe(
+        'Enter a whole number of milliseconds (0 or more).',
+      )
+      expect(wait.attributes('aria-invalid'), bad).toBe('true')
+      expect(lib.working.settings.wait, bad).toBe(500)
+    }
+    await wait.setValue('0')
+    expect(wrapper.find('#wait-error').exists()).toBe(false)
+    expect(lib.working.settings.wait).toBe(0)
+  })
+
+  it('a failed preset export is shown as an error', async () => {
+    vi.mocked(api.exportExchange).mockRejectedValue('cannot save the file: denied')
+    useTestLibrary()
+    const wrapper = await mountOpen()
+    await wrapper.get('[aria-label="Manage preset"]').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (i) => i.textContent?.trim() === 'Export…',
+    )!
+    item.click()
+    await flushPromises()
+    const alert = wrapper.get('[role="alert"]')
+    expect(alert.text()).toBe('cannot save the file: denied')
+    expect(alert.classes()).toContain('text-destructive')
+  })
+
+  it('an unusable own browser is flagged while collapsed', async () => {
+    vi.mocked(api.probeBrowser).mockRejectedValue('no')
+    const lib = useTestLibrary()
+    lib.browser = { mode: 'custom', path: '/nope' }
+    const wrapper = mountI18n(AdvancedSettings)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="browser-warning"]').text()).toBe(
+      'No browser could be started from this path.',
+    )
+    // Open, the setting itself says so; the warning under the toggle goes.
+    await wrapper.get('[data-testid="advanced-toggle"]').trigger('click')
+    expect(wrapper.find('[data-testid="browser-warning"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="advanced-toggle"]').trigger('click')
+    lib.browser = { mode: 'builtin' }
+    await flushPromises()
+    expect(wrapper.find('[data-testid="browser-warning"]').exists()).toBe(false)
+  })
+
+  it('preset names stay unique', async () => {
+    useTestLibrary()
+    const wrapper = await mountOpen()
+    await wrapper.get('[data-testid="preset-save"]').trigger('click')
+    await nextTick()
+    const name = document.body.querySelector<HTMLInputElement>('#save-name')!
+    name.value = 'Team sites'
+    name.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect(document.body.textContent).toContain('This name is already taken.')
+  })
 })

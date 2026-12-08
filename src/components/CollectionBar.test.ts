@@ -1,4 +1,5 @@
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import { Select } from '@noix-dev/brix-vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import * as api from '../lib/api'
@@ -204,5 +205,118 @@ describe('CollectionBar', () => {
       (i) => i.textContent?.trim(),
     )
     expect(disabled).toEqual(['Rename…', 'Duplicate', 'Export…', 'Delete'])
+  })
+
+  it('switching away from unsaved changes asks first', async () => {
+    const lib = useTestLibrary()
+    const wrapper = mountI18n(CollectionBar)
+    const pick = async (id: string) => {
+      wrapper.findComponent(Select).vm.$emit('update:modelValue', id)
+      await nextTick()
+    }
+
+    // Unmodified: switches at once.
+    await pick('c2')
+    expect(lib.working.collectionId).toBe('c2')
+    expect(document.body.textContent).not.toContain('Discard unsaved changes?')
+
+    lib.working.urls = 'https://edited.test/'
+    await nextTick()
+    await pick('c1')
+    expect(document.body.textContent).toContain('Discard unsaved changes?')
+    expect(lib.working.collectionId).toBe('c2')
+
+    // Cancel keeps everything.
+    document.body.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-cancel"]')!.click()
+    await nextTick()
+    expect(lib.working).toMatchObject({ collectionId: 'c2', urls: 'https://edited.test/' })
+
+    await pick('c1')
+    bodyButton('Discard').click()
+    await nextTick()
+    expect(lib.working.collectionId).toBe('c1')
+    expect(lib.working.urls).toBe('https://example.com/\nhttps://example.com/about/')
+
+    // "No collection" only unlinks, so it never asks.
+    lib.working.urls = 'https://edited.test/'
+    await nextTick()
+    await pick('none')
+    expect(lib.working).toMatchObject({ collectionId: null, urls: 'https://edited.test/' })
+  })
+
+  it('an import does not drop unsaved changes without asking', async () => {
+    const lib = useTestLibrary()
+    lib.working.urls = 'https://edited.test/'
+    const { out: _out, ...exchanged } = testSettings()
+    void _out
+    const file = {
+      schema: 1,
+      kind: 'collection' as const,
+      name: 'Imported',
+      urls: ['https://imported.test/'],
+      settings: exchanged,
+      presetName: null,
+    }
+    vi.mocked(api.importExchange).mockResolvedValue({ file, conflict: { kind: 'none' } })
+    vi.mocked(api.applyImport).mockImplementation(async (l: Library) => {
+      const next = JSON.parse(JSON.stringify(l)) as Library
+      next.collections.push({
+        id: 'new',
+        name: 'Imported',
+        urls: file.urls,
+        settings: testSettings(),
+        presetId: null,
+      })
+      return next
+    })
+    const wrapper = mountI18n(CollectionBar)
+    await menu(wrapper, 'Import…')
+    const state = useLibrary().lib.value!
+    expect(state.collections.map((c) => c.id)).toEqual(['c1', 'c2', 'new'])
+    expect(document.body.textContent).toContain('Discard unsaved changes?')
+    document.body.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-cancel"]')!.click()
+    await nextTick()
+    expect(state.working).toMatchObject({ collectionId: 'c1', urls: 'https://edited.test/' })
+  })
+
+  it('collection names stay unique', async () => {
+    const lib = useTestLibrary()
+    const wrapper = mountI18n(CollectionBar)
+    const typeName = async (name: string) => {
+      const input = document.body.querySelector<HTMLInputElement>('#save-name')!
+      input.value = name
+      input.dispatchEvent(new Event('input'))
+      await nextTick()
+    }
+
+    await menu(wrapper, 'Rename…')
+    await typeName('Shop')
+    expect(document.body.textContent).toContain('This name is already taken.')
+    expect(bodyButton('Save').disabled).toBe(true)
+    // Its own name is no clash.
+    await typeName('Relaunch')
+    expect(bodyButton('Save').disabled).toBe(false)
+    bodyButton('Cancel').click()
+    await nextTick()
+
+    await menu(wrapper, 'New collection…')
+    await typeName('Relaunch')
+    expect(bodyButton('Save').disabled).toBe(true)
+    bodyButton('Cancel').click()
+    await nextTick()
+
+    // Duplicates count up.
+    await menu(wrapper, 'Duplicate')
+    lib.working.collectionId = 'c1'
+    await menu(wrapper, 'Duplicate')
+    lib.working.collectionId = 'c1'
+    await menu(wrapper, 'Duplicate')
+    expect(lib.collections.map((c) => c.name)).toEqual([
+      'Relaunch',
+      'Shop',
+      'Relaunch (copy)',
+      'Relaunch (copy 2)',
+      'Relaunch (copy 3)',
+    ])
   })
 })

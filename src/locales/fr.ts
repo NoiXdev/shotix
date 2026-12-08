@@ -17,11 +17,14 @@ const fr: Messages = {
   rename: 'Renommer…',
   duplicate: 'Dupliquer',
   copyName: '{name} (copie)',
+  copyNameNumbered: '{name} (copie {n})',
   renameTitle: 'Renommer la collection',
   exportFile: 'Exporter…',
   importFile: 'Importer…',
   delete: 'Supprimer',
   deleteConfirm: 'Supprimer «\u202f{name}\u202f»\u202f? Cette action est irréversible.',
+  discardChanges: 'Abandonner les modifications non enregistrées\u202f?',
+  discard: 'Abandonner',
   usesPreset: 'utilise le préréglage',
   ownSettings: 'réglages personnalisés',
   urlsCount: '{n} URL',
@@ -29,9 +32,12 @@ const fr: Messages = {
   // Save dialog
   saveTitle: 'Enregistrer la collection',
   name: 'Nom',
+  nameExists: 'Ce nom est déjà utilisé.',
   withSettings: 'Enregistrer aussi les réglages',
   withSettingsHint:
     'Les tailles, le thème et les réglages avancés sont alors enregistrés avec la collection. Sinon, elle utilise le préréglage actuel.',
+  withSettingsForced:
+    'Aucun préréglage n’est sélectionné, les réglages sont donc enregistrés avec la collection.',
 
   // Import conflicts
   importTitle: 'Importer',
@@ -48,6 +54,7 @@ const fr: Messages = {
   sizes: 'Tailles',
   custom: '+ personnalisée',
   remove: 'Retirer',
+  removeSize: 'Retirer {size}',
   theme: 'Thème de couleurs',
   light: 'Clair',
   dark: 'Sombre',
@@ -63,6 +70,7 @@ const fr: Messages = {
   asNewPreset: 'Enregistrer comme nouveau préréglage',
   dpr: 'Densité de pixels',
   wait: 'Attente supplémentaire (ms)',
+  invalidWait: 'Saisissez un nombre entier de millisecondes (0 ou plus).',
   mobile: 'Affichage mobile (tactile) en dessous de 768\u00a0px',
   hide: 'Masquer également (sélecteurs CSS)',
   cookies: 'Définir des cookies avant le chargement',
@@ -104,6 +112,7 @@ const fr: Messages = {
     'Impossible de charger vos collections et préréglages\u00a0: {error}. Les modifications ne seront pas enregistrées.',
   recoveredNotice:
     'Vos collections et préréglages enregistrés étaient endommagés et ont été réinitialisés. L’ancien fichier a été conservé sous {path}.',
+  saveFailed: 'Impossible d’enregistrer vos modifications\u00a0: {error}',
 
   // Update notice
   updateTitle: 'La version {v} est disponible',

@@ -11,6 +11,8 @@ import type { BrowserChoice } from '../lib/types'
  * one, so this says so plainly under the field.
  */
 const choice = defineModel<BrowserChoice>({ required: true })
+/** Whether the own browser cannot be started (runs then fall back to the built-in one). */
+const invalid = defineModel<boolean>('invalid', { default: false })
 const { t } = useI18n()
 
 const path = computed(() => (choice.value.mode === 'custom' ? choice.value.path : null))
@@ -37,6 +39,12 @@ async function probe(p: string) {
     if (id === probeId) status.value = { kind: 'invalid' }
   }
 }
+
+watch(
+  () => path.value !== null && status.value.kind === 'invalid',
+  (v) => (invalid.value = v),
+  { immediate: true },
+)
 
 watch(
   path,
@@ -74,9 +82,15 @@ function commit() {
   if (draft.value !== path.value) choice.value = { mode: 'custom', path: draft.value }
 }
 
+const pickError = ref<string | null>(null)
 async function pick() {
-  const picked = await api.pickBrowser().catch(() => null)
-  if (picked) choice.value = { mode: 'custom', path: picked }
+  pickError.value = null
+  try {
+    const picked = await api.pickBrowser()
+    if (picked) choice.value = { mode: 'custom', path: picked }
+  } catch (e) {
+    pickError.value = String(e)
+  }
 }
 </script>
 
@@ -117,6 +131,7 @@ async function pick() {
       <p v-else-if="status.kind === 'invalid'" role="alert" class="text-xs text-destructive">
         {{ t('browserInvalid') }}
       </p>
+      <p v-if="pickError" role="alert" class="text-xs text-destructive">{{ pickError }}</p>
     </template>
   </div>
 </template>
