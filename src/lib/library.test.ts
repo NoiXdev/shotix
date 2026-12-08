@@ -7,13 +7,17 @@ import {
   deletePreset,
   duplicateCollection,
   effectiveSettings,
+  formatCookies,
   isModified,
+  parseCookieList,
   removeSizeChip,
   renameCollection,
   saveCollection,
   savePreset,
   selectCollection,
   selectPreset,
+  shownSizes,
+  splitHide,
 } from './library'
 import type { Library, LoadOutcome, Settings } from './types'
 import { createLibrary } from './useLibrary'
@@ -328,6 +332,48 @@ describe('size chips', () => {
     removeSizeChip(lib, '390x774')
     expect(lib.sizeChips).toEqual(['1520x949', '1920x1080'])
     expect(lib.working.settings.sizes).toEqual(['1520x949'])
+  })
+
+  it('shownSizes adds selected sizes that are missing from the chip list', () => {
+    const lib = library()
+    expect(shownSizes(lib)).toEqual(['1520x949', '390x774', '1920x1080'])
+    lib.working.settings.sizes = ['1366x768', '390x774', '800x600']
+    expect(shownSizes(lib)).toEqual(['1520x949', '390x774', '1920x1080', '1366x768', '800x600'])
+  })
+})
+
+describe('settings text fields', () => {
+  it('parseCookieList follows the core rules', () => {
+    expect(parseCookieList('')).toEqual({ ok: true, cookies: [] })
+    expect(parseCookieList(' intro = 1 ;consent=0\nempty=; ;')).toEqual({
+      ok: true,
+      cookies: [
+        { name: 'intro', value: '1' },
+        { name: 'consent', value: '0' },
+        { name: 'empty', value: '' },
+      ],
+    })
+    expect(parseCookieList('a=b=c')).toEqual({ ok: true, cookies: [{ name: 'a', value: 'b=c' }] })
+    expect(parseCookieList('intro=1; novalue')).toEqual({ ok: false, invalid: 'novalue' })
+    expect(parseCookieList(' =1')).toEqual({ ok: false, invalid: '=1' })
+  })
+
+  it('formatCookies is read back by parseCookieList', () => {
+    const cookies = [
+      { name: 'intro', value: '1' },
+      { name: 'consent', value: '' },
+    ]
+    expect(formatCookies(cookies)).toBe('intro=1; consent=')
+    expect(parseCookieList(formatCookies(cookies))).toEqual({ ok: true, cookies })
+  })
+
+  it('splitHide splits on commas and newlines', () => {
+    expect(splitHide('')).toEqual([])
+    expect(splitHide('#chat, .promo-bar\n\n  [data-x] ,')).toEqual([
+      '#chat',
+      '.promo-bar',
+      '[data-x]',
+    ])
   })
 })
 

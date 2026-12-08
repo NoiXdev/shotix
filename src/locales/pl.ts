@@ -16,6 +16,8 @@ const pl: Messages = {
   saveAs: 'Zapisz jako…',
   rename: 'Zmień nazwę…',
   duplicate: 'Duplikuj',
+  copyName: '{name} (kopia)',
+  renameTitle: 'Zmień nazwę kolekcji',
   exportFile: 'Eksportuj…',
   importFile: 'Importuj…',
   delete: 'Usuń',
@@ -32,6 +34,7 @@ const pl: Messages = {
     'Rozmiary, schemat kolorów i ustawienia zaawansowane będą wtedy częścią kolekcji. Bez zaznaczenia kolekcja używa bieżącego szablonu.',
 
   // Import conflicts
+  importTitle: 'Import',
   importConflictPreset: 'Szablon o nazwie „{name}” już istnieje.',
   importConflictCollection: 'Kolekcja o nazwie „{name}” już istnieje.',
   importLink: 'Połącz z istniejącym szablonem',
@@ -56,11 +59,14 @@ const pl: Messages = {
   saveAsPreset: 'Zapisz…',
   presetSaveTitle: 'Zapisz szablon',
   lastPresetHint: 'Musi pozostać co najmniej jeden szablon.',
+  presetMenu: 'Zarządzaj szablonem',
+  asNewPreset: 'Zapisz jako nowy szablon',
   dpr: 'Gęstość pikseli',
   wait: 'Dodatkowy czas oczekiwania (ms)',
   mobile: 'Widok mobilny (dotyk) poniżej 768\u00a0px',
   hide: 'Dodatkowo ukryj (selektory CSS)',
   cookies: 'Ustaw pliki cookie przed wczytaniem',
+  invalidCookie: 'Nieprawidłowy plik cookie: {cookie} (oczekiwano nazwa=wartość)',
   storage: 'Klucz localStorage dla schematu kolorów',
   out: 'Folder docelowy',
   pick: 'Wybierz…',
@@ -108,6 +114,7 @@ const pl: Messages = {
 
   // Dialogs
   close: 'Zamknij',
+  confirm: 'Potwierdź',
 }
 
 export default pl

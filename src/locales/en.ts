@@ -15,6 +15,8 @@ const en = {
   saveAs: 'Save as…',
   rename: 'Rename…',
   duplicate: 'Duplicate',
+  copyName: '{name} (copy)',
+  renameTitle: 'Rename collection',
   exportFile: 'Export…',
   importFile: 'Import…',
   delete: 'Delete',
@@ -31,6 +33,7 @@ const en = {
     'Sizes, colour scheme and advanced settings then belong to the collection. Unticked, it uses the current preset.',
 
   // Import conflicts
+  importTitle: 'Import',
   importConflictPreset: 'A preset called “{name}” already exists.',
   importConflictCollection: 'A collection called “{name}” already exists.',
   importLink: 'Link to the existing preset',
@@ -55,11 +58,14 @@ const en = {
   saveAsPreset: 'Save…',
   presetSaveTitle: 'Save preset',
   lastPresetHint: 'The last preset cannot be deleted.',
+  presetMenu: 'Manage preset',
+  asNewPreset: 'Save as a new preset',
   dpr: 'Pixel density',
   wait: 'Extra wait (ms)',
   mobile: 'Mobile rendering (touch) below 768\u00a0px',
   hide: 'Also hide (CSS selectors)',
   cookies: 'Set cookies before loading',
+  invalidCookie: 'Not a valid cookie: {cookie} (expected name=value)',
   storage: 'localStorage key for the colour scheme',
   out: 'Output folder',
   pick: 'Choose…',
@@ -106,6 +112,7 @@ const en = {
 
   // Dialogs
   close: 'Close',
+  confirm: 'Confirm',
 }
 
 export type Messages = typeof en

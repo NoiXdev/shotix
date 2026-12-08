@@ -16,6 +16,8 @@ const fr: Messages = {
   saveAs: 'Enregistrer sous…',
   rename: 'Renommer…',
   duplicate: 'Dupliquer',
+  copyName: '{name} (copie)',
+  renameTitle: 'Renommer la collection',
   exportFile: 'Exporter…',
   importFile: 'Importer…',
   delete: 'Supprimer',
@@ -32,6 +34,7 @@ const fr: Messages = {
     'Les tailles, le thème et les réglages avancés sont alors enregistrés avec la collection. Sinon, elle utilise le préréglage actuel.',
 
   // Import conflicts
+  importTitle: 'Importer',
   importConflictPreset: 'Un préréglage nommé «\u202f{name}\u202f» existe déjà.',
   importConflictCollection: 'Une collection nommée «\u202f{name}\u202f» existe déjà.',
   importLink: 'Lier au préréglage existant',
@@ -56,11 +59,14 @@ const fr: Messages = {
   saveAsPreset: 'Enregistrer…',
   presetSaveTitle: 'Enregistrer le préréglage',
   lastPresetHint: 'Le seul préréglage restant ne peut pas être supprimé.',
+  presetMenu: 'Gérer le préréglage',
+  asNewPreset: 'Enregistrer comme nouveau préréglage',
   dpr: 'Densité de pixels',
   wait: 'Attente supplémentaire (ms)',
   mobile: 'Affichage mobile (tactile) en dessous de 768\u00a0px',
   hide: 'Masquer également (sélecteurs CSS)',
   cookies: 'Définir des cookies avant le chargement',
+  invalidCookie: 'Cookie non valide\u00a0: {cookie} (format attendu nom=valeur)',
   storage: 'Clé localStorage pour le thème',
   out: 'Dossier de destination',
   pick: 'Choisir…',
@@ -107,6 +113,7 @@ const fr: Messages = {
 
   // Dialogs
   close: 'Fermer',
+  confirm: 'Confirmer',
 }
 
 export default fr

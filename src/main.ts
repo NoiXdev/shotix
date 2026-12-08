@@ -1,5 +1,7 @@
-import { createApp, h } from 'vue'
+import { createApp } from 'vue'
+import App from './App.vue'
 import './app.css'
+import { i18n } from './i18n'
 
 /** The colour mode follows the system: `.dark` on `<html>`, updated live. */
 function followSystemColourMode(): void {
@@ -11,5 +13,4 @@ function followSystemColourMode(): void {
 
 followSystemColourMode()
 
-// The main window (App.vue) comes with the components; until then an empty shell.
-createApp({ render: () => h('main') }).mount('#app')
+createApp(App).use(i18n).mount('#app')

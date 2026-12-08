@@ -1,7 +1,7 @@
 // Pure operations on the in-memory library. They change `lib` in place, so
 // they work on a plain object and on a reactive one alike. No Tauri here.
 
-import type { Collection, Library, Preset, Settings } from './types'
+import type { Collection, Cookie, Library, Preset, Settings } from './types'
 
 /** A deep copy of plain JSON data; safe for reactive proxies too. */
 function clone<T>(value: T): T {
@@ -235,4 +235,47 @@ export function addSizeChip(lib: Library, raw: string): boolean {
 export function removeSizeChip(lib: Library, size: string): void {
   lib.sizeChips = lib.sizeChips.filter((s) => s !== size)
   lib.working.settings.sizes = lib.working.settings.sizes.filter((s) => s !== size)
+}
+
+/**
+ * The sizes to show as chips: the chip list, then any selected size missing
+ * from it (from a preset, a collection or an import), so every size a run
+ * uses can be seen and turned off.
+ */
+export function shownSizes(lib: Library): string[] {
+  const extra = lib.working.settings.sizes.filter((s) => !lib.sizeChips.includes(s))
+  return [...lib.sizeChips, ...new Set(extra)]
+}
+
+/**
+ * Mirrors the core's `parse_cookie_list`: `name=value` pairs separated by `;`
+ * or line breaks, empty parts skipped, both sides trimmed, the name not
+ * empty. On failure, `invalid` is the first part that is no cookie.
+ */
+export function parseCookieList(
+  text: string,
+): { ok: true; cookies: Cookie[] } | { ok: false; invalid: string } {
+  const cookies: Cookie[] = []
+  for (const part of text.split(/[;\n\r]/)) {
+    const raw = part.trim()
+    if (!raw) continue
+    const eq = raw.indexOf('=')
+    const name = eq < 0 ? '' : raw.slice(0, eq).trim()
+    if (!name) return { ok: false, invalid: raw }
+    cookies.push({ name, value: raw.slice(eq + 1).trim() })
+  }
+  return { ok: true, cookies }
+}
+
+/** Cookies as the cookie field shows them; `parseCookieList` reads it back. */
+export function formatCookies(cookies: Cookie[]): string {
+  return cookies.map((c) => `${c.name}=${c.value}`).join('; ')
+}
+
+/** The hide field's selectors: split on commas and line breaks. */
+export function splitHide(text: string): string[] {
+  return text
+    .split(/[,\n\r]/)
+    .map((s) => s.trim())
+    .filter(Boolean)
 }

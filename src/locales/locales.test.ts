@@ -37,6 +37,7 @@ const NAMED = {
   version: 'Browser 131',
   error: 'denied',
   path: '/tmp/x',
+  cookie: 'novalue',
 }
 
 function use(lang: Lang) {
@@ -106,6 +107,13 @@ describe('catalogues', () => {
       'lastPresetHint',
       'presetSaveTitle',
       'busy',
+      'renameTitle',
+      'copyName',
+      'presetMenu',
+      'asNewPreset',
+      'invalidCookie',
+      'confirm',
+      'importTitle',
     ]
     for (const key of required) expect(messages.en, key).toHaveProperty(key)
     // `more` became `advanced`.

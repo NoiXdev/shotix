@@ -1,0 +1,84 @@
+<script setup lang="ts">
+import { Button, Checkbox, Dialog, Input } from '@noix-dev/brix-vue'
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+/**
+ * Asks for a name, and for a collection or preset the one choice that goes
+ * with it:
+ * - `collection`: "save settings with it". Ticked for a new collection
+ *   (`ownSettings` null); for an existing one, ticked when it has its own
+ *   settings. Without a selected preset to link, it stays ticked.
+ * - `preset`: "save as a new preset". Off when a preset is selected (it is
+ *   then updated), forced on without one.
+ * - `rename`: the name only.
+ */
+const props = defineProps<{
+  kind: 'collection' | 'preset' | 'rename'
+  /** The name the field starts with. */
+  name: string
+  /** `collection`: null for a new collection, else whether it has its own settings. */
+  ownSettings?: boolean | null
+  /** Whether a preset is selected (to link, or to update). */
+  presetSelected?: boolean
+}>()
+const open = defineModel<boolean>('open', { required: true })
+const emit = defineEmits<{ save: [value: { name: string; checked: boolean }] }>()
+const { t } = useI18n()
+
+const draft = ref('')
+const checked = ref(false)
+
+/** The checkbox's choice cannot be changed. */
+const forced = computed(() => props.kind !== 'rename' && !props.presetSelected)
+
+function reset() {
+  draft.value = props.name
+  checked.value = forced.value || (props.kind === 'collection' && (props.ownSettings ?? true))
+}
+
+watch(open, (isOpen) => isOpen && reset(), { immediate: true })
+
+const title = computed(() =>
+  props.kind === 'collection'
+    ? t('saveTitle')
+    : props.kind === 'preset'
+      ? t('presetSaveTitle')
+      : t('renameTitle'),
+)
+
+const valid = computed(() => draft.value.trim() !== '')
+
+function save() {
+  if (!valid.value) return
+  emit('save', { name: draft.value.trim(), checked: checked.value })
+  open.value = false
+}
+</script>
+
+<template>
+  <Dialog v-model:open="open" :title="title">
+    <!-- Enter in the name field saves (implicit submission of a one-field form). -->
+    <form class="grid gap-4" @submit.prevent="save">
+      <div class="flex flex-col gap-1.5">
+        <label for="save-name" class="text-xs font-medium text-muted-foreground">{{
+          t('name')
+        }}</label>
+        <Input id="save-name" v-model="draft" autocomplete="off" />
+      </div>
+      <label v-if="kind !== 'rename'" class="flex items-start gap-2.5">
+        <Checkbox v-model="checked" class="mt-0.5" :disabled="forced" />
+        <span class="grid gap-0.5">
+          <span>{{ kind === 'collection' ? t('withSettings') : t('asNewPreset') }}</span>
+          <span v-if="kind === 'collection'" class="text-xs text-muted-foreground">{{
+            t('withSettingsHint')
+          }}</span>
+        </span>
+      </label>
+    </form>
+    <template #footer>
+      <Button variant="outline" @click="open = false">{{ t('cancel') }}</Button>
+      <Button :disabled="!valid" @click="save">{{ t('save') }}</Button>
+    </template>
+  </Dialog>
+</template>

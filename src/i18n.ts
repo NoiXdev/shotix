@@ -56,12 +56,15 @@ export type Translate = (key: MessageKey, named: Record<string, unknown>) => str
 
 /**
  * The brix labels the brix components the app uses can render: `Dialog`
- * (`close`) and `UpdateNotice` (the rest). Button, Checkbox, Dropdown, Input,
- * Keycap, SegmentedChoice, Select*, Switch and Textarea render none. brix
- * ships no pl/fr catalogue, so `brixLabels` must cover each of these.
+ * (`close`), `ConfirmDialog` (`cancel`, `confirm`) and `UpdateNotice` (the
+ * rest). Button, Checkbox, Dropdown, Input, Keycap, SegmentedChoice, Select*,
+ * Switch and Textarea render none. brix ships no pl/fr catalogue, so
+ * `brixLabels` must cover each of these.
  */
 export const BRIX_LABEL_KEYS = [
+  'cancel',
   'close',
+  'confirm',
   'dismiss',
   'updateTitle',
   'updateText',
@@ -92,7 +95,9 @@ export function brixLabels(
   update: { v: string; current: string },
 ): Pick<UiLabels, BrixLabelKey> {
   return {
+    cancel: t('cancel', {}),
     close: t('close', {}),
+    confirm: t('confirm', {}),
     dismiss: t('dismiss', {}),
     updateTitle: t('updateTitle', { v: update.v }),
     updateText: t('updateText', { current: update.current }),

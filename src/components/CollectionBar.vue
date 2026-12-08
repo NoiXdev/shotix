@@ -1,0 +1,243 @@
+<script setup lang="ts">
+import {
+  Button,
+  ConfirmDialog,
+  Dropdown,
+  type DropdownItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@noix-dev/brix-vue'
+import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import * as api from '../lib/api'
+import {
+  deleteCollection,
+  duplicateCollection,
+  isModified,
+  renameCollection,
+  saveCollection,
+  selectCollection,
+} from '../lib/library'
+import type { ImportChoice, ImportResult } from '../lib/types'
+import { useLibrary } from '../lib/useLibrary'
+import ImportConflictDialog from './ImportConflictDialog.vue'
+import SaveDialog from './SaveDialog.vue'
+
+const { lib, flush } = useLibrary()
+const { t } = useI18n()
+
+/** The select's value for "no collection". */
+const NONE = 'none'
+
+const library = computed(() => lib.value!)
+const selected = computed(() =>
+  library.value.collections.find((c) => c.id === library.value.working.collectionId),
+)
+const modified = computed(() => isModified(library.value))
+const error = ref<string | null>(null)
+
+function select(id: unknown) {
+  selectCollection(library.value, id === NONE ? null : String(id))
+}
+
+// Save, save as, new and rename share one dialog.
+type Mode = 'save' | 'saveAs' | 'new' | 'rename'
+const mode = ref<Mode>('save')
+const dialogOpen = ref(false)
+
+function openDialog(m: Mode) {
+  mode.value = m
+  dialogOpen.value = true
+}
+
+const dialog = computed(() => {
+  const c = selected.value
+  const name = mode.value === 'new' ? '' : (c?.name ?? '')
+  if (mode.value === 'rename') return { kind: 'rename' as const, name, ownSettings: null }
+  // Saving the selected collection keeps its kind of settings; anything else is new.
+  const ownSettings = mode.value === 'save' && c ? c.settings !== null : null
+  return { kind: 'collection' as const, name, ownSettings }
+})
+
+function onSave({ name, checked }: { name: string; checked: boolean }) {
+  const lib = library.value
+  if (mode.value === 'rename') {
+    if (selected.value) renameCollection(lib, selected.value.id, name)
+    return
+  }
+  if (mode.value === 'new') lib.working.urls = ''
+  const asNew = mode.value !== 'save' || !selected.value
+  const presetId = lib.working.presetId
+  if (checked || presetId === null) {
+    saveCollection(lib, { name, asNew, withSettings: true })
+  } else {
+    saveCollection(lib, { name, asNew, withSettings: false, presetId })
+  }
+}
+
+function duplicate() {
+  const c = selected.value
+  if (!c) return
+  const id = duplicateCollection(library.value, c.id, t('copyName', { name: c.name }))
+  // The copy equals the original, so the working state (edits included) moves over.
+  if (id) library.value.working.collectionId = id
+}
+
+const confirmDelete = ref(false)
+/** Kept while the dialog closes, after the collection is gone. */
+const deleteName = ref('')
+function askDelete() {
+  deleteName.value = selected.value?.name ?? ''
+  confirmDelete.value = true
+}
+function doDelete() {
+  if (selected.value) deleteCollection(library.value, selected.value.id)
+  confirmDelete.value = false
+}
+
+async function exportSelected() {
+  if (!selected.value) return
+  try {
+    await api.exportExchange(library.value, 'collection', selected.value.id)
+  } catch (e) {
+    error.value = String(e)
+  }
+}
+
+// Import: the backend checks the file against the session's library, so
+// pending edits are handed over first. A conflict is asked about.
+const pendingImport = ref<ImportResult | null>(null)
+
+async function startImport() {
+  try {
+    await flush()
+    const result = await api.importExchange()
+    if (!result) return
+    if (result.conflict.kind === 'none') await applyImport(result, 'keep-both')
+    else pendingImport.value = result
+  } catch (e) {
+    error.value = String(e)
+  }
+}
+
+async function applyImport(result: ImportResult, choice: ImportChoice) {
+  pendingImport.value = null
+  try {
+    const before = new Set(library.value.collections.map((c) => c.id))
+    const next = await api.applyImport(library.value, result.file, choice)
+    lib.value = next
+    if (result.file.kind !== 'collection') return
+    const id =
+      result.conflict.kind === 'collection-name-exists' && choice === 'replace'
+        ? result.conflict.collectionId
+        : next.collections.find((c) => !before.has(c.id))?.id
+    if (id) selectCollection(next, id)
+  } catch (e) {
+    error.value = String(e)
+  }
+}
+
+const menu = computed<DropdownItem[]>(() => {
+  const none = !selected.value
+  return [
+    { kind: 'action', label: t('newCollection'), handler: () => openDialog('new') },
+    { kind: 'action', label: t('saveAs'), handler: () => openDialog('saveAs') },
+    { kind: 'action', label: t('rename'), disabled: none, handler: () => openDialog('rename') },
+    { kind: 'action', label: t('duplicate'), disabled: none, handler: duplicate },
+    { kind: 'separator' },
+    { kind: 'action', label: t('importFile'), handler: () => void startImport() },
+    {
+      kind: 'action',
+      label: t('exportFile'),
+      disabled: none,
+      handler: () => void exportSelected(),
+    },
+    { kind: 'separator' },
+    {
+      kind: 'action',
+      label: t('delete'),
+      danger: true,
+      disabled: none,
+      handler: askDelete,
+    },
+  ]
+})
+
+/** Every menu action starts afresh. */
+function clearError() {
+  error.value = null
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-1.5">
+    <div class="flex items-center gap-2 rounded-lg border border-border bg-muted/60 p-1.5">
+      <div class="min-w-0 flex-1">
+        <Select :model-value="library.working.collectionId ?? NONE" @update:model-value="select">
+          <SelectTrigger
+            class="h-8 w-full border-0 bg-transparent font-medium shadow-none"
+            :aria-label="t('collection')"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem :value="NONE">{{ t('noCollection') }}</SelectItem>
+            <SelectItem v-for="c in library.collections" :key="c.id" :value="c.id">
+              {{ c.name }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <span
+        v-if="modified"
+        class="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
+      >
+        <i class="size-2 rounded-full bg-primary" /> {{ t('modified') }}
+      </span>
+      <Button
+        size="sm"
+        data-testid="collection-save"
+        :variant="modified ? 'default' : 'ghost'"
+        :disabled="!modified"
+        @click="openDialog('save')"
+      >
+        {{ t('save') }}
+      </Button>
+      <Dropdown
+        :label="t('collectionMenu')"
+        :items="menu"
+        align="end"
+        @update:open="(o: boolean) => o && clearError()"
+      >
+        <template #trigger>
+          <span class="px-0.5 text-base leading-none">⋯</span>
+        </template>
+      </Dropdown>
+    </div>
+    <p v-if="error" role="alert" class="text-xs text-destructive">{{ error }}</p>
+    <SaveDialog
+      v-model:open="dialogOpen"
+      :kind="dialog.kind"
+      :name="dialog.name"
+      :own-settings="dialog.ownSettings"
+      :preset-selected="library.working.presetId !== null"
+      @save="onSave"
+    />
+    <ConfirmDialog
+      v-model:open="confirmDelete"
+      :title="t('delete')"
+      :description="t('deleteConfirm', { name: deleteName })"
+      :confirm-label="t('delete')"
+      tone="danger"
+      @confirm="doDelete"
+    />
+    <ImportConflictDialog
+      :result="pendingImport"
+      @choose="(choice) => pendingImport && applyImport(pendingImport, choice)"
+      @cancel="pendingImport = null"
+    />
+  </div>
+</template>

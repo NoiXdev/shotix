@@ -14,6 +14,8 @@ const de: Messages = {
   saveAs: 'Speichern unter …',
   rename: 'Umbenennen …',
   duplicate: 'Duplizieren',
+  copyName: '{name} (Kopie)',
+  renameTitle: 'Sammlung umbenennen',
   exportFile: 'Exportieren …',
   importFile: 'Importieren …',
   delete: 'Löschen',
@@ -30,6 +32,7 @@ const de: Messages = {
     'Größen, Farbschema und erweiterte Einstellungen gehören dann zur Sammlung. Ohne Haken nutzt sie die aktuelle Vorlage.',
 
   // Import conflicts
+  importTitle: 'Importieren',
   importConflictPreset: 'Eine Vorlage namens „{name}“ gibt es schon.',
   importConflictCollection: 'Eine Sammlung namens „{name}“ gibt es schon.',
   importLink: 'Mit vorhandener Vorlage verknüpfen',
@@ -54,11 +57,14 @@ const de: Messages = {
   saveAsPreset: 'Speichern …',
   presetSaveTitle: 'Vorlage speichern',
   lastPresetHint: 'Die letzte Vorlage lässt sich nicht löschen.',
+  presetMenu: 'Vorlage verwalten',
+  asNewPreset: 'Als neue Vorlage speichern',
   dpr: 'Pixeldichte',
   wait: 'Extra warten (ms)',
   mobile: 'Mobil-Darstellung (Touch) unter 768\u00a0px',
   hide: 'Zusätzlich ausblenden (CSS-Selektoren)',
   cookies: 'Cookies vor dem Laden setzen',
+  invalidCookie: 'Kein gültiges Cookie: {cookie} (erwartet name=wert)',
   storage: 'localStorage-Schlüssel für das Farbschema',
   out: 'Zielordner',
   pick: 'Wählen …',
@@ -105,6 +111,7 @@ const de: Messages = {
 
   // Dialogs
   close: 'Schließen',
+  confirm: 'Bestätigen',
 }
 
 export default de
