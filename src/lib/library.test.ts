@@ -185,13 +185,39 @@ describe('saveCollection', () => {
     selectPreset(lib, 'p2')
     lib.working.urls = 'https://x.test/'
     lib.working.settings.wait = 250
-    const id = saveCollection(lib, { name: 'Linked new', withSettings: false, asNew: true })
+    const id = saveCollection(lib, {
+      name: 'Linked new',
+      withSettings: false,
+      presetId: 'p2',
+      asNew: true,
+    })
     const c = lib.collections.find((c) => c.id === id)!
     expect(c.urls).toEqual(['https://x.test/'])
     expect(c.settings).toBeNull()
     expect(c.presetId).toBe('p2')
     // The setting change stays unsaved.
     expect(isModified(lib)).toBe(true)
+  })
+
+  it('saveCollection without settings links the given preset, not a fallback', () => {
+    const lib = library()
+    lib.working.presetId = null
+    const id = saveCollection(lib, {
+      name: 'Linked',
+      withSettings: false,
+      presetId: 'p2',
+      asNew: true,
+    })
+    expect(lib.collections.find((c) => c.id === id)!.presetId).toBe('p2')
+  })
+
+  it('saveCollection without settings refuses an unknown preset', () => {
+    const lib = library()
+    const before = JSON.stringify(lib)
+    expect(() =>
+      saveCollection(lib, { name: 'X', withSettings: false, presetId: 'missing', asNew: true }),
+    ).toThrow(/missing/)
+    expect(JSON.stringify(lib)).toBe(before)
   })
 
   it('saving the selected collection updates it in place', () => {

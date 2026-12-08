@@ -113,19 +113,24 @@ export function selectPreset(lib: Library, id: string): void {
 /**
  * Saves the working URLs as the selected collection, or as a new one when
  * `asNew` or none is selected, and selects it. `withSettings` stores a copy of
- * the working settings; otherwise the collection links the working preset (the
- * first one when none is selected) and setting changes stay unsaved.
- * Returns the collection's id.
+ * the working settings; otherwise the collection links `presetId` and setting
+ * changes stay unsaved. Throws, changing nothing, when that preset does not
+ * exist. Returns the collection's id.
  */
 export function saveCollection(
   lib: Library,
-  opts: { name: string; withSettings: boolean; asNew: boolean },
+  opts: { name: string; asNew: boolean } & (
+    { withSettings: true } | { withSettings: false; presetId: string }
+  ),
 ): string {
+  if (!opts.withSettings && !lib.presets.some((p) => p.id === opts.presetId)) {
+    throw new Error(`no preset with the id ${opts.presetId}`)
+  }
   const fields = {
     name: opts.name,
     urls: urlList(lib.working.urls),
     settings: opts.withSettings ? clone(lib.working.settings) : null,
-    presetId: opts.withSettings ? null : (lib.working.presetId ?? lib.presets[0]?.id ?? null),
+    presetId: opts.withSettings ? null : opts.presetId,
   }
   let c = opts.asNew ? undefined : selectedCollection(lib)
   if (c) {
