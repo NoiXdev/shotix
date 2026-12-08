@@ -7,6 +7,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { openUrl as openExternal } from '@tauri-apps/plugin-opener'
+import type { MenuLabels } from '../i18n'
 import type {
   EngineEvent,
   ExchangeFile,
@@ -135,8 +136,11 @@ export function onEngineEvent(cb: (event: EngineEvent) => void): Promise<Unliste
   return listen<EngineEvent>(ENGINE_EVENT, (e) => cb(e.payload))
 }
 
-/** Names the app menu's items in the UI language (macOS; elsewhere a no-op). */
-export function setMenuLabels(labels: { quit: string }): Promise<void> {
+/**
+ * Rebuilds the app menu with its labels in the UI language (macOS; elsewhere
+ * a no-op).
+ */
+export function setMenuLabels(labels: MenuLabels): Promise<void> {
   return invoke('set_menu_labels', { labels })
 }
 

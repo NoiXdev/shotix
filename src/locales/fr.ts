@@ -137,8 +137,30 @@ const fr: Messages = {
   cancelFailed: 'Impossible d’annuler\u00a0: {error}',
   textFiles: 'Fichiers texte',
 
-  // App menu
-  quitApp: 'Quitter Shotix',
+  // App menu (macOS)
+  menu: {
+    about: 'À propos de Shotix',
+    services: 'Services',
+    hide: 'Masquer Shotix',
+    hideOthers: 'Masquer les autres',
+    showAll: 'Tout afficher',
+    quit: 'Quitter Shotix',
+    file: 'Fichier',
+    closeWindow: 'Fermer la fenêtre',
+    edit: 'Édition',
+    undo: 'Annuler',
+    redo: 'Rétablir',
+    cut: 'Couper',
+    copy: 'Copier',
+    paste: 'Coller',
+    selectAll: 'Tout sélectionner',
+    view: 'Présentation',
+    fullscreen: 'Passer en mode plein écran',
+    window: 'Fenêtre',
+    minimize: 'Placer dans le Dock',
+    zoom: 'Réduire/agrandir',
+    help: 'Aide',
+  },
 
   // Dialogs
   close: 'Fermer',

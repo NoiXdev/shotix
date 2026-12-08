@@ -4,7 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, type ComputedRef } from 'vue'
 import App from './App.vue'
 import AppHeader from './components/AppHeader.vue'
-import { BRIX_LABEL_KEYS, LANGUAGES, brixCatalogue, brixLabels, i18n, type Lang } from './i18n'
+import {
+  BRIX_LABEL_KEYS,
+  LANGUAGES,
+  brixCatalogue,
+  brixLabels,
+  i18n,
+  menuLabels,
+  type Lang,
+} from './i18n'
 import * as api from './lib/api'
 import type { LoadOutcome, LoadResult, Summary } from './lib/types'
 import { useLibrary } from './lib/useLibrary'
@@ -105,12 +113,16 @@ describe('App', () => {
     expect(wrapper.text()).toContain('Tailles')
   })
 
-  it('names the Quit menu item in the UI language', async () => {
+  it('names the menu items in the UI language', async () => {
     const wrapper = await mountApp(withLanguage('de'))
-    expect(api.setMenuLabels).toHaveBeenLastCalledWith({ quit: 'Shotix beenden' })
+    expect(api.setMenuLabels).toHaveBeenLastCalledWith(menuLabels('de'))
+    expect(vi.mocked(api.setMenuLabels).mock.lastCall![0]).toMatchObject({
+      quit: 'Shotix beenden',
+      file: 'Ablage',
+    })
     wrapper.findComponent(AppHeader).vm.$emit('update:modelValue', 'fr')
     await flushPromises()
-    expect(api.setMenuLabels).toHaveBeenLastCalledWith({ quit: 'Quitter Shotix' })
+    expect(api.setMenuLabels).toHaveBeenLastCalledWith(menuLabels('fr'))
   })
 
   it('shows the read-only and recovery notices', async () => {

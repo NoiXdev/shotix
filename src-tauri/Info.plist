@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into the bundle's Info.plist by the bundler. The languages of the
+     UI catalogues (src/locales): macOS then shows its own parts of the app,
+     such as the open and save panels, in the system language. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>de</string>
+    <string>en</string>
+    <string>pl</string>
+    <string>fr</string>
+  </array>
+</dict>
+</plist>

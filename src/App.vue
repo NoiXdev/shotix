@@ -10,7 +10,7 @@ import RunPanel from './components/RunPanel.vue'
 import SizeChips from './components/SizeChips.vue'
 import ThemeChoice from './components/ThemeChoice.vue'
 import UrlField from './components/UrlField.vue'
-import { brixCatalogue, brixLabels, detectLanguage, i18n, type Lang } from './i18n'
+import { brixCatalogue, brixLabels, detectLanguage, i18n, menuLabels, type Lang } from './i18n'
 import * as api from './lib/api'
 import { urlList } from './lib/library'
 import { useRun } from './lib/run'
@@ -37,8 +37,8 @@ watch(
   () => i18n.global.locale.value,
   (lang) => {
     document.documentElement.lang = lang
-    // The menu has no catalogue of its own; a failure leaves the old label.
-    api.setMenuLabels({ quit: t('quitApp') }).catch(() => {})
+    // The menu has no catalogue of its own; a failure leaves the old labels.
+    api.setMenuLabels(menuLabels(lang)).catch(() => {})
   },
   { immediate: true },
 )

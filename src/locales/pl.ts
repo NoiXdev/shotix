@@ -136,8 +136,30 @@ const pl: Messages = {
   cancelFailed: 'Nie udało się anulować: {error}',
   textFiles: 'Pliki tekstowe',
 
-  // App menu
-  quitApp: 'Zakończ Shotix',
+  // App menu (macOS)
+  menu: {
+    about: 'O programie Shotix',
+    services: 'Usługi',
+    hide: 'Ukryj Shotix',
+    hideOthers: 'Ukryj pozostałe',
+    showAll: 'Pokaż wszystkie',
+    quit: 'Zakończ Shotix',
+    file: 'Plik',
+    closeWindow: 'Zamknij okno',
+    edit: 'Edycja',
+    undo: 'Cofnij',
+    redo: 'Przywróć',
+    cut: 'Wytnij',
+    copy: 'Kopiuj',
+    paste: 'Wklej',
+    selectAll: 'Zaznacz wszystko',
+    view: 'Widok',
+    fullscreen: 'Włącz tryb pełnoekranowy',
+    window: 'Okno',
+    minimize: 'Minimalizuj',
+    zoom: 'Powiększ',
+    help: 'Pomoc',
+  },
 
   // Dialogs
   close: 'Zamknij',

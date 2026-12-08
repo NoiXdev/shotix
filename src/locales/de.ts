@@ -135,8 +135,30 @@ const de: Messages = {
   cancelFailed: 'Der Abbruch ist fehlgeschlagen: {error}',
   textFiles: 'Textdateien',
 
-  // App menu
-  quitApp: 'Shotix beenden',
+  // App menu (macOS)
+  menu: {
+    about: 'Über Shotix',
+    services: 'Dienste',
+    hide: 'Shotix ausblenden',
+    hideOthers: 'Andere ausblenden',
+    showAll: 'Alle einblenden',
+    quit: 'Shotix beenden',
+    file: 'Ablage',
+    closeWindow: 'Fenster schließen',
+    edit: 'Bearbeiten',
+    undo: 'Widerrufen',
+    redo: 'Wiederholen',
+    cut: 'Ausschneiden',
+    copy: 'Kopieren',
+    paste: 'Einsetzen',
+    selectAll: 'Alles auswählen',
+    view: 'Darstellung',
+    fullscreen: 'Vollbildmodus aktivieren',
+    window: 'Fenster',
+    minimize: 'Im Dock ablegen',
+    zoom: 'Zoomen',
+    help: 'Hilfe',
+  },
 
   // Dialogs
   close: 'Schließen',

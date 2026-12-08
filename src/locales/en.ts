@@ -134,8 +134,30 @@ const en = {
   cancelFailed: 'The run could not be cancelled: {error}',
   textFiles: 'Text files',
 
-  // App menu
-  quitApp: 'Quit Shotix',
+  // App menu (macOS), in the words macOS uses
+  menu: {
+    about: 'About Shotix',
+    services: 'Services',
+    hide: 'Hide Shotix',
+    hideOthers: 'Hide Others',
+    showAll: 'Show All',
+    quit: 'Quit Shotix',
+    file: 'File',
+    closeWindow: 'Close Window',
+    edit: 'Edit',
+    undo: 'Undo',
+    redo: 'Redo',
+    cut: 'Cut',
+    copy: 'Copy',
+    paste: 'Paste',
+    selectAll: 'Select All',
+    view: 'View',
+    fullscreen: 'Enter Full Screen',
+    window: 'Window',
+    minimize: 'Minimize',
+    zoom: 'Zoom',
+    help: 'Help',
+  },
 
   // Dialogs
   close: 'Close',

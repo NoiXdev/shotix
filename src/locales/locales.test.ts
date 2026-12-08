@@ -2,6 +2,8 @@ import { DEFAULT_UI_LABELS, mergeUiLabels } from '@noix-dev/brix-core'
 import deBrix from '@noix-dev/brix-core/catalogues/de.json'
 import enBrix from '@noix-dev/brix-core/catalogues/en.json'
 import { afterEach, describe, expect, it } from 'vitest'
+import infoPlist from '../../src-tauri/Info.plist?raw'
+import menuFixture from '../../src-tauri/tests/fixtures/menu-labels.json'
 import {
   BRIX_LABEL_KEYS,
   LANGUAGES,
@@ -9,6 +11,7 @@ import {
   brixLabels,
   detectLanguage,
   i18n,
+  menuLabels,
   polish,
   messages,
   type Lang,
@@ -132,7 +135,7 @@ describe('catalogues', () => {
       'megabytes',
       'megabytesSoFar',
       'shotMessage',
-      'quitApp',
+      'menu',
       'ctrlKey',
       'exportFailed',
       'importFailed',
@@ -266,5 +269,25 @@ describe('brix labels', () => {
         expect(labels[key], `${lang}.${key}`).not.toBe(DEFAULT_UI_LABELS[key])
       }
     }
+  })
+})
+
+describe('menu labels', () => {
+  it('are the catalogue labels of each language, as the menu test reads them', () => {
+    // src-tauri/tests/menu.rs builds the menu from the same file, so the
+    // labels, their keys and the app's MenuLabels stay in step.
+    for (const lang of LANGUAGES) {
+      expect(menuLabels(lang), lang).toEqual(messages[lang].menu)
+      expect(menuLabels(lang), lang).toEqual(menuFixture[lang])
+    }
+    expect(menuLabels('de').quit).toBe('Shotix beenden')
+    expect(menuLabels('fr').about).toBe('À propos de Shotix')
+  })
+
+  it('the bundle declares the catalogue languages, so macOS panels follow the system', () => {
+    const array = infoPlist.match(/<key>CFBundleLocalizations<\/key>\s*<array>([\s\S]*?)<\/array>/)
+    expect(array, 'CFBundleLocalizations').not.toBeNull()
+    const declared = [...array![1].matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1])
+    expect(declared).toEqual([...LANGUAGES])
   })
 })

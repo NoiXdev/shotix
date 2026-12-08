@@ -13,6 +13,14 @@ export type MessageKey = keyof Messages
 
 export const messages: Record<Lang, Messages> = { de, en, pl, fr }
 
+/** The labels of the macOS app menu, which the backend builds the menu from. */
+export type MenuLabels = Messages['menu']
+
+/** The menu labels of `lang`: its catalogue's `menu` section. */
+export function menuLabels(lang: Lang): MenuLabels {
+  return messages[lang].menu
+}
+
 function isLang(value: unknown): value is Lang {
   return (LANGUAGES as readonly unknown[]).includes(value)
 }
