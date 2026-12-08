@@ -22,8 +22,11 @@ export function loadLibrary(): Promise<LoadResult> {
   return invoke('load_library')
 }
 
-/** Rejects when the session loaded the library read-only. */
-export function saveLibrary(library: Library): Promise<void> {
+/**
+ * Hands the library to the session and writes it. Resolves to whether it was
+ * written: `false` when the session loaded it read-only (no error).
+ */
+export function saveLibrary(library: Library): Promise<boolean> {
   return invoke('save_library', { library })
 }
 

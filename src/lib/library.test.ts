@@ -308,7 +308,7 @@ describe('size chips', () => {
 describe('useLibrary', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    vi.mocked(api.saveLibrary).mockReset().mockResolvedValue(undefined)
+    vi.mocked(api.saveLibrary).mockReset().mockResolvedValue(true)
     vi.mocked(api.loadLibrary).mockReset()
   })
   afterEach(() => {
@@ -327,20 +327,28 @@ describe('useLibrary', () => {
 
   it('too_new_library_is_read_only', async () => {
     loads('too-new')
+    // The backend keeps the edit for the session but writes nothing.
+    vi.mocked(api.saveLibrary).mockResolvedValue(false)
     const store = createLibrary()
     await store.load()
     expect(store.readOnly.value).toBe(true)
     await changeAndWait(store)
-    expect(api.saveLibrary).not.toHaveBeenCalled()
+    expect(api.saveLibrary).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(api.saveLibrary).mock.calls[0][0].working.urls).toBe('https://changed.test/')
+    expect(store.saveError.value).toBeNull()
   })
 
   it('recovery_failed_library_is_read_only', async () => {
     loads('recovery-failed')
+    // The backend keeps the edit for the session but writes nothing.
+    vi.mocked(api.saveLibrary).mockResolvedValue(false)
     const store = createLibrary()
     await store.load()
     expect(store.readOnly.value).toBe(true)
     await changeAndWait(store)
-    expect(api.saveLibrary).not.toHaveBeenCalled()
+    expect(api.saveLibrary).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(api.saveLibrary).mock.calls[0][0].working.urls).toBe('https://changed.test/')
+    expect(store.saveError.value).toBeNull()
   })
 
   it('saves changes debounced by 400 ms', async () => {

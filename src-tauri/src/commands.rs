@@ -94,15 +94,14 @@ pub async fn load_library(state: State<'_, AppState>) -> Result<LoadResult, Stri
 }
 
 /// Saves the library, unless this session loaded it read-only. Either way the
-/// session uses it (browser setting, update check).
+/// session uses it (browser setting, import check, update check). Returns
+/// whether the file was written: `false` in a read-only session, which is no
+/// error.
 #[tauri::command]
-pub async fn save_library(state: State<'_, AppState>, library: Library) -> Result<(), String> {
+pub async fn save_library(state: State<'_, AppState>, library: Library) -> Result<bool, String> {
     state.set_library(library.clone());
     if state.is_read_only() {
-        return Err(
-            "the library is read-only: it was written by a newer version of Shotix or could not be read"
-                .into(),
-        );
+        return Ok(false);
     }
     // Counted as work in progress, so closing the app waits for the save.
     let _task = state.begin_task(false);
@@ -111,7 +110,8 @@ pub async fn save_library(state: State<'_, AppState>, library: Library) -> Resul
     tokio::task::spawn_blocking(move || library.save(&path))
         .await
         .map_err(message)?
-        .map_err(|e| format!("cannot save the library: {e}"))
+        .map_err(|e| format!("cannot save the library: {e}"))?;
+    Ok(true)
 }
 
 /// Turns download progress into `browser-download` events: at most one every
@@ -503,6 +503,7 @@ mod tests {
     use super::*;
     use crate::state::AppPaths;
     use shotix_core::browser::{CHROME_VERSION, Platform};
+    use shotix_core::library::BrowserChoice;
     use shotix_core::settings::Theme;
     use tauri::test::{MockRuntime, mock_app};
     use tauri::{App, Listener, Manager};
@@ -598,9 +599,15 @@ mod tests {
         let app = app_with(root.path(), None);
         let loaded = load_library(app.state()).await.unwrap();
         assert_eq!(loaded.outcome, "too-new");
-        let e = save_library(app.state(), loaded.library).await.unwrap_err();
-        assert!(e.contains("read-only"), "{e}");
+        let mut lib = loaded.library;
+        lib.browser = BrowserChoice::Custom {
+            path: "/own/chrome".into(),
+        };
+        let wrote = save_library(app.state(), lib.clone()).await;
+        assert_eq!(wrote, Ok(false));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), r#"{"schema":99}"#);
+        // The session still uses the edited library.
+        assert_eq!(app.state::<AppState>().library(), lib);
     }
 
     #[cfg(unix)]
@@ -617,11 +624,17 @@ mod tests {
         }
         let app = app_with(root.path(), None);
         let loaded = load_library(app.state()).await.unwrap();
-        let saved = save_library(app.state(), loaded.library).await;
+        let mut lib = loaded.library;
+        lib.browser = BrowserChoice::Custom {
+            path: "/own/chrome".into(),
+        };
+        let wrote = save_library(app.state(), lib.clone()).await;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
         assert_eq!(loaded.outcome, "recovery-failed");
         assert!(loaded.error.is_some());
-        assert!(saved.unwrap_err().contains("read-only"));
+        assert_eq!(wrote, Ok(false));
+        // The session still uses the edited library.
+        assert_eq!(app.state::<AppState>().library(), lib);
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
             r#"{"schema":1,"language":"pl"}"#
@@ -636,7 +649,7 @@ mod tests {
         assert_eq!(loaded.outcome, "fresh");
         let mut lib = loaded.library;
         lib.language = Some("fr".into());
-        save_library(app.state(), lib).await.unwrap();
+        assert_eq!(save_library(app.state(), lib).await, Ok(true));
         let again = load_library(app.state()).await.unwrap();
         assert_eq!(again.outcome, "loaded");
         assert_eq!(again.library.language.as_deref(), Some("fr"));

@@ -1,5 +1,7 @@
-// The app's library state: loaded once, saved debounced after every change,
-// never saved when the backend loaded it read-only.
+// The app's library state: loaded once and handed to the backend debounced
+// after every change. The backend writes it to disk unless it loaded it
+// read-only; either way the session uses it (browser setting, imports, update
+// check).
 
 import { computed, effectScope, ref, watch } from 'vue'
 import * as api from './api'
@@ -16,9 +18,9 @@ export function createLibrary() {
   const movedTo = ref<string | null>(null)
   /** Why the library could not be read ("recovery-failed"). */
   const loadError = ref<string | null>(null)
-  /** The last save's error; `null` after a successful save. */
+  /** The last save's error; `null` after a successful save. A read-only session is no error. */
   const saveError = ref<string | null>(null)
-  /** A library written by a newer version, or one that could not be read, is never saved. */
+  /** A library written by a newer version, or one that could not be read, is never written. */
   const readOnly = computed(
     () => outcome.value === 'too-new' || outcome.value === 'recovery-failed',
   )
@@ -38,7 +40,7 @@ export function createLibrary() {
     if (timer === undefined) return
     clearTimeout(timer)
     timer = undefined
-    if (lib.value === null || readOnly.value) return
+    if (lib.value === null) return
     try {
       await api.saveLibrary(lib.value)
       saveError.value = null
@@ -50,8 +52,8 @@ export function createLibrary() {
   watch(
     lib,
     (_, old) => {
-      // The first load is no change; a read-only library is never saved.
-      if (old === null || readOnly.value) return
+      // The first load is no change.
+      if (old === null) return
       clearTimeout(timer)
       timer = setTimeout(() => void flush(), SAVE_DELAY_MS)
     },
