@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>infinite</title>
+<style>
+  html, body { margin: 0; padding: 0; }
+  body { background: #ffffff; }
+  .chunk { height: 2000px; }
+  .chunk:nth-child(odd) { background: #eeeeee; }
+</style>
+</head>
+<body>
+  <div class="chunk"></div>
+  <script>
+    // Endless feed: whenever the bottom is near, another 2000 px arrive.
+    setInterval(() => {
+      const root = document.documentElement;
+      if (window.scrollY + window.innerHeight >= root.scrollHeight - 1000) {
+        const chunk = document.createElement('div');
+        chunk.className = 'chunk';
+        document.body.appendChild(chunk);
+      }
+    }, 100);
+  </script>
+</body>
+</html>

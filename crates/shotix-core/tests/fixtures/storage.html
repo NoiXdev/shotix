@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>storage</title>
+<style>
+  html, body { margin: 0; padding: 0; }
+  body { height: 1200px; background: #ffffff; }
+  html.theme-dark body { background: #0000ff; }
+</style>
+<script>
+  if (localStorage.getItem('site-theme') === 'dark') document.documentElement.classList.add('theme-dark');
+</script>
+</head>
+<body></body>
+</html>

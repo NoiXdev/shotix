@@ -1,1 +1,363 @@
+//! Capture engine: the screenshot run of `shoot.mjs` over the Chrome DevTools Protocol.
 
+mod network_idle;
+mod page;
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use chromiumoxide::browser::{Browser, BrowserConfig};
+use chromiumoxide::cdp::browser_protocol::network::CookieParam;
+use chromiumoxide::cdp::browser_protocol::target::CreateBrowserContextParams;
+use futures_util::StreamExt;
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
+use url::Url;
+
+use crate::events::{Event, ShotInfo, Summary};
+use crate::settings::{Cookie, Settings, SettingsError};
+use crate::urls::FileNamer;
+use page::ShotSetup;
+
+/// What to capture: every URL at every viewport in every theme.
+#[derive(Clone, Debug)]
+pub struct Job {
+    pub urls: Vec<Url>,
+    pub settings: Settings,
+}
+
+/// Run-level failures. Failures of single shots are `Event::Error`s instead.
+#[derive(Debug, thiserror::Error)]
+pub enum EngineError {
+    #[error(transparent)]
+    Settings(#[from] SettingsError),
+    #[error("cannot create output folder {}: {source}", path.display())]
+    OutDir {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("cannot start browser {}: {message}", path.display())]
+    Browser { path: PathBuf, message: String },
+}
+
+/// Mobile emulation applies below this width only.
+const MOBILE_MAX_WIDTH: u32 = 768;
+/// Upper bound for a single CDP command (above the 60 s scroll cap) ...
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(120);
+/// ... unless the navigation timeout needs longer.
+const MAX_COMMAND_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
+/// Grace period for the browser to exit after `Browser.close`.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Captures `job` with the browser at `browser`, reporting progress to `on_event`.
+///
+/// Returns `Err` (after an `Event::Fatal`) only when the output folder cannot be
+/// created or the browser does not start. Cancelling stops after the current shot.
+pub async fn shoot(
+    job: Job,
+    browser: &Path,
+    on_event: impl Fn(Event) + Send + Sync,
+    cancel: CancellationToken,
+) -> Result<Summary, EngineError> {
+    let Job { urls, settings } = job;
+    let fatal = |e: EngineError| {
+        on_event(Event::Fatal {
+            message: e.to_string(),
+        });
+        e
+    };
+
+    let viewports = settings.viewports().map_err(|e| fatal(e.into()))?;
+    let out = create_out_dir(&settings.out).await.map_err(fatal)?;
+    let total = urls.len() * viewports.len() * settings.themes.len();
+    on_event(Event::Start {
+        total,
+        out: out.clone(),
+    });
+    let mut summary = Summary {
+        total,
+        done: 0,
+        failed: 0,
+        out,
+        aborted: false,
+    };
+
+    if total > 0 {
+        let navigation_timeout = navigation_timeout(settings.timeout);
+        let session = Session::launch(browser, command_timeout(navigation_timeout))
+            .await
+            .map_err(|message| {
+                fatal(EngineError::Browser {
+                    path: browser.to_path_buf(),
+                    message,
+                })
+            })?;
+
+        let cookies = cookie_params(&settings.cookies, &urls);
+        let hide_rules = hide_rules(&settings.hide);
+        let mut namer = FileNamer::default();
+
+        'run: for &viewport in &viewports {
+            for &theme in &settings.themes {
+                if cancel.is_cancelled() {
+                    break 'run;
+                }
+                let setup = ShotSetup {
+                    viewport,
+                    theme,
+                    dpr: settings.dpr,
+                    mobile: settings.mobile && viewport.width < MOBILE_MAX_WIDTH,
+                    cookies: &cookies,
+                    storage_theme_key: settings.storage_theme_key.as_deref(),
+                    hide_rules: &hide_rules,
+                    timeout: navigation_timeout,
+                    wait: Duration::from_millis(settings.wait),
+                };
+                let context = session
+                    .browser
+                    .create_browser_context(CreateBrowserContextParams::default())
+                    .await
+                    .map_err(|e| format!("cannot create browser context: {e}"));
+
+                for url in &urls {
+                    if cancel.is_cancelled() {
+                        break;
+                    }
+                    let mut shot = ShotInfo {
+                        url: url.to_string(),
+                        width: viewport.width,
+                        height: viewport.height,
+                        theme,
+                        file: summary.out.join(namer.name(url, viewport.width, theme)),
+                        done: summary.done,
+                        total,
+                    };
+                    on_event(Event::Shot(shot.clone()));
+                    let result = match &context {
+                        Ok(id) => {
+                            page::capture(
+                                &session.browser,
+                                id,
+                                url,
+                                &shot.file,
+                                &setup,
+                                |message| {
+                                    on_event(Event::Warn {
+                                        shot: shot.clone(),
+                                        message,
+                                    })
+                                },
+                            )
+                            .await
+                        }
+                        Err(message) => Err(message.clone()),
+                    };
+                    summary.done += 1;
+                    shot.done = summary.done;
+                    match result {
+                        Ok(()) => on_event(Event::Ok(shot)),
+                        Err(message) => {
+                            summary.failed += 1;
+                            on_event(Event::Error { shot, message });
+                        }
+                    }
+                }
+
+                if let Ok(id) = context {
+                    let _ = session.browser.dispose_browser_context(id).await;
+                }
+            }
+        }
+        session.close().await;
+    }
+
+    summary.aborted = cancel.is_cancelled();
+    on_event(Event::End(summary.clone()));
+    Ok(summary)
+}
+
+async fn create_out_dir(out: &Path) -> Result<PathBuf, EngineError> {
+    let err = |source| EngineError::OutDir {
+        path: out.to_path_buf(),
+        source,
+    };
+    tokio::fs::create_dir_all(out).await.map_err(err)?;
+    std::path::absolute(out).map_err(err)
+}
+
+/// The navigation timeout in ms; 0 means none, as in Playwright.
+fn navigation_timeout(ms: u64) -> Option<Duration> {
+    (ms > 0).then(|| Duration::from_millis(ms))
+}
+
+/// The browser-wide CDP command timeout, which also bounds navigations.
+fn command_timeout(navigation: Option<Duration>) -> Duration {
+    navigation
+        .map(|n| n.saturating_add(Duration::from_secs(10)))
+        .unwrap_or(MAX_COMMAND_TIMEOUT)
+        .clamp(COMMAND_TIMEOUT, MAX_COMMAND_TIMEOUT)
+}
+
+/// Every user cookie for every distinct origin of the run.
+fn cookie_params(cookies: &[Cookie], urls: &[Url]) -> Vec<CookieParam> {
+    let mut origins: Vec<String> = Vec::new();
+    for url in urls {
+        let origin = url.origin();
+        if origin.is_tuple() {
+            let origin = origin.ascii_serialization();
+            if !origins.contains(&origin) {
+                origins.push(origin);
+            }
+        }
+    }
+    origins
+        .iter()
+        .flat_map(|origin| {
+            cookies.iter().map(move |c| {
+                let mut param = CookieParam::new(c.name.clone(), c.value.clone());
+                param.url = Some(origin.clone());
+                param
+            })
+        })
+        .collect()
+}
+
+/// One rule per user selector, so an invalid selector only drops its own rule.
+fn hide_rules(selectors: &[String]) -> Vec<String> {
+    selectors
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(|s| format!("{s} {{ display: none !important; }}"))
+        .collect()
+}
+
+/// A launched browser with its CDP event loop and throwaway profile.
+struct Session {
+    browser: Browser,
+    handler: JoinHandle<()>,
+    _profile: tempfile::TempDir,
+}
+
+impl Session {
+    async fn launch(path: &Path, request_timeout: Duration) -> Result<Session, String> {
+        let profile = tempfile::Builder::new()
+            .prefix("shotix-profile-")
+            .tempdir()
+            .map_err(|e| format!("cannot create browser profile: {e}"))?;
+        // Headless mode adds --headless, --hide-scrollbars and --mute-audio.
+        let config = BrowserConfig::builder()
+            .chrome_executable(path)
+            .user_data_dir(profile.path())
+            .viewport(None)
+            .request_timeout(request_timeout)
+            .arg("ignore-certificate-errors")
+            .build()?;
+        let (browser, mut handler) = Browser::launch(config).await.map_err(|e| e.to_string())?;
+        // Single malformed messages are not fatal; the loop ends with the connection.
+        let handler = tokio::spawn(async move { while handler.next().await.is_some() {} });
+        Ok(Session {
+            browser,
+            handler,
+            _profile: profile,
+        })
+    }
+
+    async fn close(mut self) {
+        let closed = self.browser.close().await.is_ok()
+            && tokio::time::timeout(CLOSE_TIMEOUT, self.browser.wait())
+                .await
+                .is_ok();
+        if !closed {
+            let _ = self.browser.kill().await;
+        }
+        self.handler.abort();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cookies_for_every_distinct_origin() {
+        let urls: Vec<Url> = [
+            "https://a.test/x",
+            "https://a.test/y",
+            "http://b.test:8080/",
+        ]
+        .iter()
+        .map(|u| Url::parse(u).unwrap())
+        .collect();
+        let cookies = [
+            Cookie {
+                name: "intro".into(),
+                value: "1".into(),
+            },
+            Cookie {
+                name: "t".into(),
+                value: "2".into(),
+            },
+        ];
+        let params = cookie_params(&cookies, &urls);
+        let got: Vec<(&str, &str)> = params
+            .iter()
+            .map(|p| (p.name.as_str(), p.url.as_deref().unwrap()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("intro", "https://a.test"),
+                ("t", "https://a.test"),
+                ("intro", "http://b.test:8080"),
+                ("t", "http://b.test:8080"),
+            ]
+        );
+        assert!(cookie_params(&[], &urls).is_empty());
+    }
+
+    #[test]
+    fn timeouts() {
+        assert_eq!(navigation_timeout(0), None);
+        assert_eq!(navigation_timeout(1000), Some(Duration::from_secs(1)));
+        assert_eq!(
+            command_timeout(Some(Duration::from_secs(1))),
+            COMMAND_TIMEOUT
+        );
+        assert_eq!(
+            command_timeout(Some(Duration::from_secs(300))),
+            Duration::from_secs(310)
+        );
+        assert_eq!(command_timeout(None), MAX_COMMAND_TIMEOUT);
+        assert_eq!(
+            command_timeout(navigation_timeout(u64::MAX)),
+            MAX_COMMAND_TIMEOUT
+        );
+    }
+
+    #[test]
+    fn one_hide_rule_per_selector() {
+        assert_eq!(
+            hide_rules(&["#".into(), " .promo ".into(), "".into()]),
+            [
+                "# { display: none !important; }",
+                ".promo { display: none !important; }"
+            ]
+        );
+    }
+
+    #[test]
+    fn shoot_future_is_send() {
+        fn assert_send<T: Send>(_: T) {}
+        assert_send(shoot(
+            Job {
+                urls: Vec::new(),
+                settings: Settings::default(),
+            },
+            Path::new("chrome"),
+            |_| {},
+            CancellationToken::new(),
+        ));
+    }
+}

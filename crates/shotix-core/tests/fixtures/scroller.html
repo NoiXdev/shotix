@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>scroller</title>
+<style>
+  html, body { margin: 0; padding: 0; }
+  body { height: 1200px; background: #ffffff; }
+  .scroller { width: 400px; height: 200px; overflow-x: auto; overflow-y: hidden; white-space: nowrap; font-size: 0; }
+  .stripe { display: inline-block; width: 400px; height: 200px; }
+</style>
+</head>
+<body>
+  <div class="scroller">
+    <div class="stripe" style="background: #ff0000"></div><div class="stripe" style="background: #00ff00"></div><div class="stripe" style="background: #0000ff"></div><div class="stripe" style="background: #ffff00"></div>
+  </div>
+  <script>
+    window.addEventListener('load', () => { document.querySelector('.scroller').scrollLeft = 400; });
+  </script>
+</body>
+</html>

@@ -22,7 +22,10 @@ rustls.workspace = true
 futures-util.workspace = true
 zip.workspace = true
 semver.workspace = true
+chromiumoxide.workspace = true
+# Throwaway browser profile per run.
+tempfile.workspace = true
 
 [dev-dependencies]
-tempfile.workspace = true
 axum.workspace = true
+image.workspace = true

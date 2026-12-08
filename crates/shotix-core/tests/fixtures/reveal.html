@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>reveal</title>
+<style>
+  html, body { margin: 0; padding: 0; }
+  body { height: 3000px; background: #ffffff; position: relative; }
+  [data-reveal] { position: absolute; top: 2000px; left: 0; width: 200px; height: 200px; background: #ff0000; }
+  [data-reveal].is-visible { background: #00ff00; }
+</style>
+</head>
+<body>
+  <div data-reveal></div>
+  <script>
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          // Like most reveal scripts: shown a moment after it scrolls into view.
+          setTimeout(() => entry.target.classList.add('is-visible'), 200);
+          io.unobserve(entry.target);
+        }
+      }
+    });
+    document.querySelectorAll('[data-reveal]').forEach((el) => io.observe(el));
+  </script>
+</body>
+</html>

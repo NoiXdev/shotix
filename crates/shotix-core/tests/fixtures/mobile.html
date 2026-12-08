@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>mobile</title>
+<style>
+  html, body { margin: 0; padding: 0; }
+  body { height: 1200px; background: #ffffff; }
+  html.coarse body { background: #00ff00; }
+</style>
+<script>
+  if (matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('coarse');
+</script>
+</head>
+<body></body>
+</html>

@@ -1,0 +1,7 @@
+#CybotCookiebotDialog, #CybotCookiebotDialogBodyUnderlay, #CookiebotWidget,
+#usercentrics-root, #usercentrics-cmp-ui, aside#usercentrics-cmp-ui,
+#onetrust-consent-sdk, #cmpbox, #cmpbox2, .cmpboxBG, #klaro, .klaro,
+#cookie-banner, #cookie-notice, #cookie-consent, .cookie-banner, .cookie-notice, .cookie-consent, .cc-window, .cc-banner,
+#back-to-top, .back-to-top, .scroll-to-top, .js-scroll-top
+{ display: none !important; }
+html { scroll-behavior: auto !important; }
