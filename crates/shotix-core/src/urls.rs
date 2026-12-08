@@ -77,13 +77,11 @@ pub fn slug(url: &Url) -> String {
 }
 
 pub fn file_name(url: &Url, width: u32, theme: Theme) -> String {
-    format!(
-        "{}_{}_{}_{}.png",
-        url.host_str().unwrap_or("unknown"),
-        slug(url),
-        width,
-        theme.as_str()
-    )
+    let mut host = url.host_str().unwrap_or("unknown").to_string();
+    if let Some(port) = url.port() {
+        host.push_str(&format!("-{port}"));
+    }
+    format!("{}_{}_{}_{}.png", host, slug(url), width, theme.as_str())
 }
 
 #[derive(Default)]
@@ -124,6 +122,20 @@ mod tests {
         assert_eq!(
             file_name(&u, 390, Theme::Dark),
             "a.test_c3-9cber-team-20a_390_dark.png"
+        );
+    }
+
+    #[test]
+    fn file_name_keeps_non_default_port() {
+        let u = Url::parse("http://localhost:8080/x").unwrap();
+        assert_eq!(
+            file_name(&u, 390, Theme::Light),
+            "localhost-8080_x_390_light.png"
+        );
+        let u = Url::parse("https://a.test:443/").unwrap();
+        assert_eq!(
+            file_name(&u, 390, Theme::Light),
+            "a.test_home_390_light.png"
         );
     }
 
