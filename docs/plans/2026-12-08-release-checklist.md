@@ -226,3 +226,27 @@ Everything here must be settled before Shotix goes public.
    the tag (the archive job checks this). Optional: teach the shared action
    about `[workspace.package]`, then switch the crates back to
    `version.workspace = true`.
+8. [ ] **User docs against the outcomes.** The user docs on
+   <https://docs.noix.dev/shotix/> (source: `noix-docs`,
+   `src/content/docs/shotix/`) were written before the release. Re-check
+   these claims against what the items above found, and fix the docs where
+   they no longer match:
+   - *Collections and presets*: the sentence about the example preset in
+     the repository's `examples` folder depends on the decision in
+     section 1, step 1 (the example example).
+   - *Options* and *Troubleshooting*: the advice for "No browser could be
+     started from this path." with an own browser on Windows depends on how
+     section 1, step 10 (`probe_version`) is resolved.
+   - *Install*: the SmartScreen steps (section 1, step 13) and the Linux
+     install steps for the `.deb`, `.rpm` and AppImage (steps 15 and 16).
+   - *Install*: the page has no Gatekeeper note, which assumes a signed and
+     notarised DMG (section 3, step 2). Add one if the DMG ships unsigned.
+   - *Install*, *Updates*: `brew install --cask noixdev/tap/shotix` and
+     `brew upgrade --cask shotix` work only once the cask is merged and
+     bumped (section 1, step 22; section 2, step 3).
+   - *Command line*: the GitHub Actions example (archive URL, version,
+     browser download on `ubuntu-22.04`) is untested; run it once against
+     the release.
+   - *Install*, *Command line*: where the `shotix` command lives after
+     installing the app on Windows and Linux ("next to the app"); state the
+     real path once it is known.
