@@ -1,0 +1,12 @@
+# Only the front end is formatted by Prettier; Rust has rustfmt.
+dist/
+target/
+src-tauri/
+crates/
+docs/
+brand/
+examples/
+scripts/
+.superpowers/
+package-lock.json
+*.md

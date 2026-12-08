@@ -1,0 +1,10 @@
+/* All three brix imports must stay in this one file, or component classes are dropped. */
+@import '@noix-dev/brix-tokens';
+@import '@noix-dev/brix-tokens/themes/noix.css';
+@import '@noix-dev/brix-vue/styles.css';
+@source "./";
+
+html,
+body {
+  background: var(--background);
+}

@@ -1,0 +1,374 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
+import * as api from './api'
+import {
+  addSizeChip,
+  deleteCollection,
+  deletePreset,
+  duplicateCollection,
+  effectiveSettings,
+  isModified,
+  removeSizeChip,
+  renameCollection,
+  saveCollection,
+  savePreset,
+  selectCollection,
+  selectPreset,
+} from './library'
+import type { Library, LoadOutcome, Settings } from './types'
+import { createLibrary } from './useLibrary'
+
+vi.mock('./api', () => ({
+  loadLibrary: vi.fn(),
+  saveLibrary: vi.fn(),
+}))
+
+function settings(over: Partial<Settings> = {}): Settings {
+  return {
+    sizes: ['1520x949', '390x774'],
+    themes: ['light', 'dark'],
+    dpr: 1,
+    mobile: true,
+    hide: [],
+    cookies: [],
+    storageThemeKey: null,
+    wait: 0,
+    timeout: 60000,
+    out: '/pics/Shotix',
+    ...over,
+  }
+}
+
+function library(): Library {
+  return {
+    schema: 1,
+    presets: [
+      { id: 'standard', name: 'Standard', settings: settings() },
+      { id: 'p2', name: 'Two', settings: settings({ dpr: 2, hide: ['#chat'] }) },
+    ],
+    collections: [
+      {
+        id: 'linked',
+        name: 'Linked',
+        urls: ['https://a.test/', 'https://b.test/'],
+        settings: null,
+        presetId: 'p2',
+      },
+      {
+        id: 'own',
+        name: 'Own',
+        urls: ['https://c.test/'],
+        settings: settings({ wait: 500 }),
+        presetId: null,
+      },
+    ],
+    sizeChips: ['1520x949', '390x774', '1920x1080'],
+    working: {
+      collectionId: null,
+      presetId: 'standard',
+      urls: '',
+      settings: settings(),
+    },
+    language: null,
+    updateCheck: true,
+    dismissedUpdate: null,
+    browser: { mode: 'builtin' },
+  }
+}
+
+describe('effectiveSettings', () => {
+  it('prefers own settings, then the linked preset, then the first preset', () => {
+    const lib = library()
+    expect(effectiveSettings(lib, lib.collections[1])).toEqual(settings({ wait: 500 }))
+    expect(effectiveSettings(lib, lib.collections[0])).toEqual(lib.presets[1].settings)
+    const missing = { ...lib.collections[0], presetId: 'missing' }
+    expect(effectiveSettings(lib, missing)).toEqual(lib.presets[0].settings)
+  })
+})
+
+describe('isModified', () => {
+  it('isModified false right after selecting a collection', () => {
+    const lib = library()
+    selectCollection(lib, 'linked')
+    expect(lib.working.collectionId).toBe('linked')
+    expect(lib.working.settings).toEqual(lib.presets[1].settings)
+    expect(isModified(lib)).toBe(false)
+    selectCollection(lib, 'own')
+    expect(isModified(lib)).toBe(false)
+  })
+
+  it('isModified true after url edit', () => {
+    const lib = library()
+    selectCollection(lib, 'linked')
+    lib.working.urls += '\nhttps://new.test/'
+    expect(isModified(lib)).toBe(true)
+  })
+
+  it('isModified ignores url whitespace differences', () => {
+    const lib = library()
+    selectCollection(lib, 'linked')
+    lib.working.urls = '  https://a.test/ \n\n\t https://b.test/  \n'
+    expect(isModified(lib)).toBe(false)
+  })
+
+  it('isModified true after a settings edit', () => {
+    const lib = library()
+    selectCollection(lib, 'own')
+    lib.working.settings.mobile = false
+    expect(isModified(lib)).toBe(true)
+  })
+
+  it('isModified ignores the order of sizes and themes', () => {
+    const lib = library()
+    selectCollection(lib, 'own')
+    lib.working.settings.sizes.reverse()
+    lib.working.settings.themes.reverse()
+    expect(isModified(lib)).toBe(false)
+  })
+
+  it('without a collection compares with the selected preset only', () => {
+    const lib = library()
+    lib.working.urls = 'https://anything.test/'
+    expect(isModified(lib)).toBe(false)
+    lib.working.settings.dpr = 3
+    expect(isModified(lib)).toBe(true)
+    selectPreset(lib, 'p2')
+    expect(isModified(lib)).toBe(false)
+  })
+})
+
+describe('selection', () => {
+  it('selecting no collection keeps the working urls and settings', () => {
+    const lib = library()
+    selectCollection(lib, 'own')
+    selectCollection(lib, null)
+    expect(lib.working.collectionId).toBeNull()
+    expect(lib.working.urls).toBe('https://c.test/')
+    expect(lib.working.settings.wait).toBe(500)
+  })
+
+  it('selectPreset replaces the working settings with a copy', () => {
+    const lib = library()
+    selectPreset(lib, 'p2')
+    expect(lib.working.presetId).toBe('p2')
+    expect(lib.working.settings).toEqual(lib.presets[1].settings)
+    lib.working.settings.hide.push('#more')
+    expect(lib.presets[1].settings.hide).toEqual(['#chat'])
+  })
+
+  it('a selected collection is a copy, not the stored one', () => {
+    const lib = library()
+    selectCollection(lib, 'own')
+    lib.working.settings.sizes.push('1920x1080')
+    expect(lib.collections[1].settings!.sizes).toEqual(['1520x949', '390x774'])
+  })
+})
+
+describe('saveCollection', () => {
+  it('saveCollection with settings stores own copy', () => {
+    const lib = library()
+    lib.working.urls = 'https://x.test/\n https://y.test/ '
+    lib.working.settings.wait = 250
+    const id = saveCollection(lib, { name: 'New', withSettings: true, asNew: true })
+    const c = lib.collections.find((c) => c.id === id)!
+    expect(c.name).toBe('New')
+    expect(c.urls).toEqual(['https://x.test/', 'https://y.test/'])
+    expect(c.settings).toEqual(lib.working.settings)
+    expect(c.settings).not.toBe(lib.working.settings)
+    expect(c.presetId).toBeNull()
+    expect(lib.working.collectionId).toBe(id)
+    expect(isModified(lib)).toBe(false)
+  })
+
+  it('saveCollection without settings links preset and keeps urls only', () => {
+    const lib = library()
+    selectPreset(lib, 'p2')
+    lib.working.urls = 'https://x.test/'
+    lib.working.settings.wait = 250
+    const id = saveCollection(lib, { name: 'Linked new', withSettings: false, asNew: true })
+    const c = lib.collections.find((c) => c.id === id)!
+    expect(c.urls).toEqual(['https://x.test/'])
+    expect(c.settings).toBeNull()
+    expect(c.presetId).toBe('p2')
+    // The setting change stays unsaved.
+    expect(isModified(lib)).toBe(true)
+  })
+
+  it('saving the selected collection updates it in place', () => {
+    const lib = library()
+    selectCollection(lib, 'own')
+    lib.working.urls += '\nhttps://d.test/'
+    const id = saveCollection(lib, { name: 'Own 2', withSettings: true, asNew: false })
+    expect(id).toBe('own')
+    expect(lib.collections).toHaveLength(2)
+    expect(lib.collections[1].name).toBe('Own 2')
+    expect(lib.collections[1].urls).toEqual(['https://c.test/', 'https://d.test/'])
+    expect(isModified(lib)).toBe(false)
+  })
+
+  it('without a selected collection a save creates one', () => {
+    const lib = library()
+    saveCollection(lib, { name: 'Fresh', withSettings: true, asNew: false })
+    expect(lib.collections).toHaveLength(3)
+  })
+})
+
+describe('presets', () => {
+  it('savePreset as new stores and selects a copy of the working settings', () => {
+    const lib = library()
+    lib.working.settings.dpr = 2
+    const id = savePreset(lib, { name: 'Retina', asNew: true })
+    const p = lib.presets.find((p) => p.id === id)!
+    expect(p.name).toBe('Retina')
+    expect(p.settings).toEqual(lib.working.settings)
+    expect(p.settings).not.toBe(lib.working.settings)
+    expect(lib.working.presetId).toBe(id)
+    expect(lib.presets).toHaveLength(3)
+  })
+
+  it('savePreset updates the selected preset in place', () => {
+    const lib = library()
+    lib.working.settings.dpr = 2
+    expect(savePreset(lib, { name: 'Standard', asNew: false })).toBe('standard')
+    expect(lib.presets).toHaveLength(2)
+    expect(lib.presets[0].settings.dpr).toBe(2)
+  })
+
+  it('delete_linked_preset_keeps_collections_clean', () => {
+    const lib = library()
+    selectCollection(lib, 'linked')
+    expect(deletePreset(lib, 'p2')).toBe(true)
+    expect(lib.presets.map((p) => p.id)).toEqual(['standard'])
+    expect(lib.collections[0].settings).toEqual(settings({ dpr: 2, hide: ['#chat'] }))
+    expect(lib.collections[0].presetId).toBeNull()
+    expect(lib.working.presetId).toBeNull()
+    expect(isModified(lib)).toBe(false)
+  })
+
+  it('the last preset is never deleted', () => {
+    const lib = library()
+    expect(deletePreset(lib, 'p2')).toBe(true)
+    expect(deletePreset(lib, 'standard')).toBe(false)
+    expect(lib.presets).toHaveLength(1)
+  })
+})
+
+describe('collections', () => {
+  it('renames, duplicates and deletes', () => {
+    const lib = library()
+    renameCollection(lib, 'own', 'Mine')
+    expect(lib.collections[1].name).toBe('Mine')
+
+    const copy = duplicateCollection(lib, 'own', 'Mine copy')!
+    const c = lib.collections.find((c) => c.id === copy)!
+    expect(copy).not.toBe('own')
+    expect(c.name).toBe('Mine copy')
+    expect(c.urls).toEqual(lib.collections[1].urls)
+    expect(c.settings).toEqual(lib.collections[1].settings)
+    expect(c.settings).not.toBe(lib.collections[1].settings)
+
+    selectCollection(lib, 'own')
+    deleteCollection(lib, 'own')
+    expect(lib.collections.map((c) => c.id)).toEqual(['linked', copy])
+    expect(lib.working.collectionId).toBeNull()
+    expect(lib.working.urls).toBe('https://c.test/')
+  })
+})
+
+describe('size chips', () => {
+  it('addSizeChip accepts 1280×800 and rejects 12x', () => {
+    const lib = library()
+    expect(addSizeChip(lib, ' 1280 × 800 ')).toBe(true)
+    expect(lib.sizeChips).toContain('1280x800')
+    expect(lib.working.settings.sizes).toContain('1280x800')
+
+    for (const raw of ['12x', 'wide', '0x900', '900x0', '-1x5', '1.5x2', '']) {
+      expect(addSizeChip(lib, raw), raw).toBe(false)
+    }
+    expect(lib.sizeChips).toEqual(['1520x949', '390x774', '1920x1080', '1280x800'])
+  })
+
+  it('addSizeChip accepts every separator and never duplicates', () => {
+    const lib = library()
+    expect(addSizeChip(lib, '1280X800')).toBe(true)
+    expect(addSizeChip(lib, '1280*800')).toBe(true)
+    expect(addSizeChip(lib, '1520x949')).toBe(true)
+    expect(lib.sizeChips).toEqual(['1520x949', '390x774', '1920x1080', '1280x800'])
+    expect(lib.working.settings.sizes).toEqual(['1520x949', '390x774', '1280x800'])
+  })
+
+  it('removeSizeChip drops the chip and its working selection', () => {
+    const lib = library()
+    removeSizeChip(lib, '390x774')
+    expect(lib.sizeChips).toEqual(['1520x949', '1920x1080'])
+    expect(lib.working.settings.sizes).toEqual(['1520x949'])
+  })
+})
+
+describe('useLibrary', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.mocked(api.saveLibrary).mockReset().mockResolvedValue(undefined)
+    vi.mocked(api.loadLibrary).mockReset()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function loads(outcome: LoadOutcome) {
+    vi.mocked(api.loadLibrary).mockResolvedValue({ library: library(), outcome })
+  }
+
+  async function changeAndWait(store: ReturnType<typeof createLibrary>) {
+    store.lib.value!.working.urls = 'https://changed.test/'
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(1000)
+  }
+
+  it('too_new_library_is_read_only', async () => {
+    loads('too-new')
+    const store = createLibrary()
+    await store.load()
+    expect(store.readOnly.value).toBe(true)
+    await changeAndWait(store)
+    expect(api.saveLibrary).not.toHaveBeenCalled()
+  })
+
+  it('recovery_failed_library_is_read_only', async () => {
+    loads('recovery-failed')
+    const store = createLibrary()
+    await store.load()
+    expect(store.readOnly.value).toBe(true)
+    await changeAndWait(store)
+    expect(api.saveLibrary).not.toHaveBeenCalled()
+  })
+
+  it('saves changes debounced by 400 ms', async () => {
+    loads('loaded')
+    const store = createLibrary()
+    await store.load()
+    expect(store.readOnly.value).toBe(false)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(api.saveLibrary).not.toHaveBeenCalled()
+
+    store.lib.value!.working.urls = 'https://one.test/'
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(300)
+    store.lib.value!.working.urls = 'https://two.test/'
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(399)
+    expect(api.saveLibrary).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(api.saveLibrary).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(api.saveLibrary).mock.calls[0][0].working.urls).toBe('https://two.test/')
+  })
+
+  it('reports a failed save', async () => {
+    loads('loaded')
+    vi.mocked(api.saveLibrary).mockRejectedValue('cannot save the library: disk full')
+    const store = createLibrary()
+    await store.load()
+    await changeAndWait(store)
+    expect(store.saveError.value).toBe('cannot save the library: disk full')
+  })
+})

@@ -1,0 +1,109 @@
+// Typed wrappers for the Tauri commands in src-tauri/src/commands.rs. Every
+// command rejects with a message for the user.
+
+import { invoke } from '@tauri-apps/api/core'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import type {
+  EngineEvent,
+  ExchangeFile,
+  ImportChoice,
+  ImportResult,
+  Library,
+  LoadResult,
+  Release,
+  Settings,
+  Summary,
+} from './types'
+
+/** The Tauri event that carries every engine event. */
+export const ENGINE_EVENT = 'shotix://event'
+
+export function loadLibrary(): Promise<LoadResult> {
+  return invoke('load_library')
+}
+
+/** Rejects when the session loaded the library read-only. */
+export function saveLibrary(library: Library): Promise<void> {
+  return invoke('save_library', { library })
+}
+
+/** Provides the browser for runs (downloading it first if needed); resolves to its path. */
+export function ensureBrowser(): Promise<string> {
+  return invoke('ensure_browser')
+}
+
+/** Resolves to the browser's version string. */
+export function probeBrowser(path: string): Promise<string> {
+  return invoke('probe_browser', { path })
+}
+
+/** Browsers found in the platform's standard install locations. */
+export function detectBrowsers(): Promise<string[]> {
+  return invoke('detect_browsers')
+}
+
+/** Captures `urls` with `settings`; progress arrives through `onEngineEvent`. */
+export function runShoot(urls: string[], settings: Settings): Promise<Summary> {
+  return invoke('run_shoot', { urls, settings })
+}
+
+export function cancelShoot(): Promise<void> {
+  return invoke('cancel_shoot')
+}
+
+/** Fits the window height to the content (capped by the backend). */
+export function fitWindow(height: number): Promise<void> {
+  return invoke('fit_window', { height })
+}
+
+/** Shows a file in the system file manager. */
+export function reveal(path: string): Promise<void> {
+  return invoke('reveal', { path })
+}
+
+export function openFolder(path: string): Promise<void> {
+  return invoke('open_folder', { path })
+}
+
+/** `null` when the dialog was cancelled. */
+export function pickFolder(): Promise<string | null> {
+  return invoke('pick_folder')
+}
+
+/** The contents of a picked `.txt` URL list; `null` when cancelled. */
+export function pickUrlList(): Promise<string | null> {
+  return invoke('pick_url_list')
+}
+
+/** The picked browser executable; `null` when cancelled. */
+export function pickBrowser(): Promise<string | null> {
+  return invoke('pick_browser')
+}
+
+/** Asks where to save `file`; `false` when cancelled. */
+export function exportExchange(file: ExchangeFile): Promise<boolean> {
+  return invoke('export_exchange', { file })
+}
+
+/** Asks for an exchange file and reports its conflict; `null` when cancelled. */
+export function importExchange(): Promise<ImportResult | null> {
+  return invoke('import_exchange')
+}
+
+/** Resolves to `library` with `file` imported as `choice` says. */
+export function applyImport(
+  library: Library,
+  file: ExchangeFile,
+  choice: ImportChoice,
+): Promise<Library> {
+  return invoke('apply_import', { library, file, choice })
+}
+
+/** The latest release when the user should hear about it, otherwise `null`. */
+export function checkUpdate(): Promise<Release | null> {
+  return invoke('check_update')
+}
+
+export function onEngineEvent(cb: (event: EngineEvent) => void): Promise<UnlistenFn> {
+  return listen<EngineEvent>(ENGINE_EVENT, (e) => cb(e.payload))
+}
