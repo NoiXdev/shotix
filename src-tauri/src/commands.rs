@@ -386,8 +386,20 @@ pub async fn fit_window<R: Runtime>(
         .map_err(message)
 }
 
-/// `path` when it exists, and is a folder if `folder` is set. Opening
-/// anything else could start a program (`X.app`, a script).
+/// True for a macOS bundle: a folder whose name ends in `.app`, `.bundle` or
+/// `.framework`, in any case. Opening one runs or loads its code.
+fn is_bundle(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            ["app", "bundle", "framework"]
+                .iter()
+                .any(|bundle| ext.eq_ignore_ascii_case(bundle))
+        })
+}
+
+/// `path` when it exists, and is a folder (not a bundle) if `folder` is set.
+/// Opening anything else could start a program (`X.app`, a script).
 fn existing(path: &str, folder: bool) -> Result<PathBuf, String> {
     let path = PathBuf::from(path);
     if !path.exists() {
@@ -395,6 +407,12 @@ fn existing(path: &str, folder: bool) -> Result<PathBuf, String> {
     }
     if folder && !path.is_dir() {
         return Err(format!("{} is not a folder", path.display()));
+    }
+    if folder && is_bundle(&path) {
+        return Err(format!(
+            "{} is an app or bundle, not a folder",
+            path.display()
+        ));
     }
     Ok(path)
 }
@@ -1092,6 +1110,39 @@ mod tests {
         assert_eq!(existing(&text(&file), false), Ok(file.clone()));
         assert_eq!(existing(&text(root.path()), false), Ok(root.path().into()));
         assert_eq!(existing(&text(root.path()), true), Ok(root.path().into()));
+    }
+
+    #[tokio::test]
+    async fn open_folder_refuses_bundles() {
+        // A bundle is a folder on disk, but opening it starts the program.
+        let root = tempfile::tempdir().unwrap();
+        let app = app_with(root.path(), None);
+        let text = |p: &Path| p.to_string_lossy().into_owned();
+        for name in [
+            "Evil.app",
+            "Plug.bundle",
+            "Kit.framework",
+            "LOUD.APP",
+            "x.Bundle",
+        ] {
+            let bundle = root.path().join(name);
+            std::fs::create_dir(&bundle).unwrap();
+            let e = open_folder(app.handle().clone(), text(&bundle))
+                .await
+                .unwrap_err();
+            assert_eq!(
+                e,
+                format!("{} is an app or bundle, not a folder", bundle.display())
+            );
+            // Showing it in the file manager starts nothing.
+            assert_eq!(existing(&text(&bundle), false), Ok(bundle.clone()));
+        }
+        // Only the name's extension counts.
+        for name in ["app", "shots.application", "my.app.d"] {
+            let dir = root.path().join(name);
+            std::fs::create_dir(&dir).unwrap();
+            assert_eq!(existing(&text(&dir), true), Ok(dir.clone()), "{name}");
+        }
     }
 
     #[test]
