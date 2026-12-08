@@ -149,6 +149,8 @@ describe('App', () => {
       },
     )
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(812)
+    // The visible part of the web view: on macOS the title bar covers the rest.
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(568)
     try {
       await mountApp()
       vi.useFakeTimers()
@@ -158,7 +160,7 @@ describe('App', () => {
       expect(api.fitWindow).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1)
       expect(api.fitWindow).toHaveBeenCalledTimes(1)
-      expect(api.fitWindow).toHaveBeenCalledWith(812)
+      expect(api.fitWindow).toHaveBeenCalledWith(812, 568)
     } finally {
       vi.useRealTimers()
       vi.unstubAllGlobals()

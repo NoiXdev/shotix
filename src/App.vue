@@ -142,7 +142,7 @@ function fit() {
   fitTimer = setTimeout(() => {
     const height = main.value?.offsetHeight ?? 0
     // Failing to resize changes nothing the user can act on.
-    if (height > 0) api.fitWindow(height).catch(() => {})
+    if (height > 0) api.fitWindow(height, window.innerHeight).catch(() => {})
   }, FIT_DELAY_MS)
 }
 

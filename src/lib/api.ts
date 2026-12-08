@@ -59,9 +59,13 @@ export function cancelShoot(): Promise<void> {
   return invoke('cancel_shoot')
 }
 
-/** Fits the window height to the content (capped by the backend). */
-export function fitWindow(height: number): Promise<void> {
-  return invoke('fit_window', { height })
+/**
+ * Fits the window height to `height` px of content (capped by the backend).
+ * `viewport` is the visible height of the page now: the backend adds what
+ * covers the rest of the window, such as the title bar on macOS.
+ */
+export function fitWindow(height: number, viewport: number): Promise<void> {
+  return invoke('fit_window', { height, viewport })
 }
 
 /** Shows a file in the system file manager. */

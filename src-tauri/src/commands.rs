@@ -309,16 +309,36 @@ pub async fn cancel_shoot(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
-/// Fits the window height to the content, up to `MAX_WINDOW_HEIGHT`.
+/// The window height that shows `content` px of web content, up to
+/// `MAX_WINDOW_HEIGHT`. Of a window `inner` px high, only `viewport` px show
+/// the web view: on macOS the title bar lies over the rest.
+fn fitted_height(content: f64, viewport: f64, inner: f64) -> f64 {
+    (content + (inner - viewport).max(0.0)).min(MAX_WINDOW_HEIGHT)
+}
+
+/// Fits the window height to `height` px of content; `viewport` is the
+/// height of the web view the content sees now (`window.innerHeight`).
 #[tauri::command]
-pub async fn fit_window<R: Runtime>(window: WebviewWindow<R>, height: f64) -> Result<(), String> {
+pub async fn fit_window<R: Runtime>(
+    window: WebviewWindow<R>,
+    height: f64,
+    viewport: f64,
+) -> Result<(), String> {
     if !(height.is_finite() && height > 0.0) {
         return Err(format!("invalid window height {height}"));
     }
+    if !(viewport.is_finite() && viewport > 0.0) {
+        return Err(format!("invalid viewport height {viewport}"));
+    }
+    let scale = window.scale_factor().map_err(message)?;
+    let inner = window
+        .inner_size()
+        .map_err(message)?
+        .to_logical::<f64>(scale);
     window
         .set_size(LogicalSize::new(
             WINDOW_WIDTH,
-            height.min(MAX_WINDOW_HEIGHT),
+            fitted_height(height, viewport, inner.height),
         ))
         .map_err(message)
 }
@@ -858,6 +878,17 @@ mod tests {
         assert_eq!(exchange_file_name(&file("a/b:c")), "a-b-c.shotix.json");
         assert_eq!(exchange_file_name(&file("  ")), "shotix.shotix.json");
         assert_eq!(exchange_file_name(&file("..")), "shotix.shotix.json");
+    }
+
+    #[test]
+    fn the_window_grows_by_what_covers_the_web_view() {
+        // macOS: the title bar covers the top 32 px of the 600 px window.
+        assert_eq!(fitted_height(572.0, 568.0, 600.0), 604.0);
+        // Nothing covers the web view.
+        assert_eq!(fitted_height(572.0, 600.0, 600.0), 572.0);
+        // Never shrunk by a web view taller than the window.
+        assert_eq!(fitted_height(572.0, 610.0, 600.0), 572.0);
+        assert_eq!(fitted_height(1080.0, 568.0, 600.0), MAX_WINDOW_HEIGHT);
     }
 
     #[test]
