@@ -304,6 +304,13 @@ Before each check, note `ls -d $TMPDIR/shotix-profile-*`.
 
 Afterwards: `rm -rf "$SHOTIX_HOME" /tmp/shotix-check`.
 
+## Known limitations
+
+- A relaunch within about 5 s of closing the window, while the old process
+  is still shutting down (cancelling a run, waiting for a save), is
+  swallowed by the single-instance check: the old process takes the launch
+  and opens no window. Launch the app again once the old process has exited.
+
 ## Observations, not changed
 
 - After *Save as…* without settings, the working settings keep whatever
