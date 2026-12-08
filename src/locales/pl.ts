@@ -36,6 +36,7 @@ const pl: Messages = {
   withSettingsHint:
     'Rozmiary, schemat kolorów i ustawienia zaawansowane będą wtedy częścią kolekcji. Bez zaznaczenia kolekcja używa bieżącego szablonu.',
   withSettingsForced: 'Nie wybrano szablonu, więc ustawienia zostaną zapisane razem z kolekcją.',
+  unsavedSettingsHint: 'Zmiany ustawień nie zostaną zapisane – zaznacz pole lub zapisz szablon.',
 
   // Import conflicts
   importTitle: 'Import',
@@ -46,6 +47,7 @@ const pl: Messages = {
   importReplace: 'Zastąp',
   importKeepBoth: 'Zachowaj obie wersje',
   importedNotOpened: 'Kolekcja „{name}” została zaimportowana, ale nie została otwarta.',
+  importedPresetNotLoaded: 'Szablon „{name}” został zaimportowany, ale nie został wczytany.',
 
   // Main
   urls: 'Adresy URL, po jednym w wierszu',

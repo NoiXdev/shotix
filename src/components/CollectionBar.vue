@@ -20,6 +20,8 @@ import {
   renameCollection,
   saveCollection,
   selectCollection,
+  selectPreset,
+  settingsDifferFromPreset,
 } from '../lib/library'
 import type { ImportChoice, ImportResult } from '../lib/types'
 import { useLibrary } from '../lib/useLibrary'
@@ -41,30 +43,45 @@ const error = ref<string | null>(null)
 
 // Loading another collection replaces the working state, so unsaved changes
 // are only dropped after asking. "No collection" only unlinks, so it never asks.
-// An import opens the collection it added or replaced; `imported` names it
-// for the notice when the user keeps their changes instead.
-const pendingSelect = ref<{ id: string; imported: string | null } | null>(null)
+// An import opens the collection it added or replaced, and reloads the
+// selected preset it replaced; `imported` names it for the notice when the
+// user keeps their changes instead.
+const pendingSelect = ref<{
+  kind: 'collection' | 'preset'
+  id: string
+  imported: string | null
+} | null>(null)
 const notice = ref<string | null>(null)
 
 function select(value: unknown) {
   const id = value === NONE ? null : String(value)
   if (id === library.value.working.collectionId) return
-  if (id !== null && modified.value) pendingSelect.value = { id, imported: null }
-  else selectCollection(library.value, id)
+  if (id !== null && modified.value) {
+    pendingSelect.value = { kind: 'collection', id, imported: null }
+  } else {
+    selectCollection(library.value, id)
+  }
 }
 
 function discardAndSelect() {
-  if (pendingSelect.value) selectCollection(library.value, pendingSelect.value.id)
+  const pending = pendingSelect.value
+  if (pending?.kind === 'collection') selectCollection(library.value, pending.id)
+  if (pending?.kind === 'preset') selectPreset(library.value, pending.id)
   pendingSelect.value = null
 }
 
 function keepChanges() {
-  const imported = pendingSelect.value?.imported
-  if (imported != null) notice.value = t('importedNotOpened', { name: imported })
+  const pending = pendingSelect.value
+  if (pending?.imported != null) {
+    const key = pending.kind === 'collection' ? 'importedNotOpened' : 'importedPresetNotLoaded'
+    notice.value = t(key, { name: pending.imported })
+  }
   pendingSelect.value = null
 }
 
-// Save, save as, new and rename share one dialog.
+// Save, save as, new and rename share one dialog. "New" only starts with an
+// empty name: like "save as", it saves what the window holds, URLs included,
+// as its "Save collection" title says, so nothing typed is lost.
 type Mode = 'save' | 'saveAs' | 'new' | 'rename'
 const mode = ref<Mode>('save')
 const dialogOpen = ref(false)
@@ -95,7 +112,6 @@ function onSave({ name, checked }: { name: string; checked: boolean }) {
     if (selected.value) renameCollection(lib, selected.value.id, name)
     return
   }
-  if (mode.value === 'new') lib.working.urls = ''
   const asNew = mode.value !== 'save' || !selected.value
   const presetId = lib.working.presetId
   if (checked || presetId === null) {
@@ -160,9 +176,20 @@ async function applyImport(result: ImportResult, choice: ImportChoice, link: boo
     // Judged before the import: replacing the selected collection changes what
     // the working state is compared with, not what the user edited.
     const hadChanges = isModified(library.value)
+    const settingsChanged = settingsDifferFromPreset(library.value)
     const next = await api.applyImport(library.value, result.file, choice, link)
     lib.value = next
-    if (result.file.kind !== 'collection') return
+    if (result.file.kind === 'preset') {
+      // Replacing the selected preset keeps its id: the working settings
+      // follow it, as they would after selecting it again.
+      const { conflict } = result
+      if (conflict.kind !== 'preset-file-name-exists' || choice !== 'replace') return
+      if (next.working.presetId !== conflict.presetId) return
+      const p = { kind: 'preset' as const, id: conflict.presetId, imported: result.file.name }
+      if (settingsChanged) pendingSelect.value = p
+      else selectPreset(next, p.id)
+      return
+    }
     const id =
       result.conflict.kind === 'collection-name-exists' && choice === 'replace'
         ? result.conflict.collectionId
@@ -170,8 +197,11 @@ async function applyImport(result: ImportResult, choice: ImportChoice, link: boo
     const imported = next.collections.find((c) => c.id === id)
     if (!imported) return
     // Always (re)load it, even when it is the selected one being replaced.
-    if (hadChanges) pendingSelect.value = { id: imported.id, imported: imported.name }
-    else selectCollection(next, imported.id)
+    if (hadChanges) {
+      pendingSelect.value = { kind: 'collection', id: imported.id, imported: imported.name }
+    } else {
+      selectCollection(next, imported.id)
+    }
   } catch (e) {
     error.value = String(e)
   }
@@ -271,6 +301,7 @@ function clearError() {
       :name="dialog.name"
       :own-settings="dialog.ownSettings"
       :preset-selected="library.working.presetId !== null"
+      :settings-differ="settingsDifferFromPreset(library)"
       :is-taken="nameTaken"
       @save="onSave"
     />

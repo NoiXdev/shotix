@@ -35,6 +35,7 @@ const en = {
   withSettingsHint:
     'Sizes, colour scheme and advanced settings then belong to the collection. Unticked, it uses the current preset.',
   withSettingsForced: 'No preset is selected, so the settings are saved with the collection.',
+  unsavedSettingsHint: 'Your setting changes are not saved — tick the box or save a preset.',
 
   // Import conflicts
   importTitle: 'Import',
@@ -45,6 +46,7 @@ const en = {
   importReplace: 'Replace',
   importKeepBoth: 'Keep both',
   importedNotOpened: 'The collection “{name}” was imported but not opened.',
+  importedPresetNotLoaded: 'The preset “{name}” was imported but not loaded.',
 
   // Main
   urls: 'URLs, one per line',

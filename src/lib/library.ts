@@ -81,6 +81,11 @@ export function isModified(lib: Library): boolean {
       !settingsEqual(lib.working.settings, effectiveSettings(lib, c))
     )
   }
+  return settingsDifferFromPreset(lib)
+}
+
+/** Whether the working settings differ from the selected preset's; false without one. */
+export function settingsDifferFromPreset(lib: Library): boolean {
   const p = lib.presets.find((p) => p.id === lib.working.presetId)
   return p !== undefined && !settingsEqual(lib.working.settings, p.settings)
 }

@@ -23,6 +23,11 @@ const props = defineProps<{
   presetSelected?: boolean
   /** Whether saving under `name` (trimmed) with the checkbox as `checked` would clash. */
   isTaken?: (name: string, checked: boolean) => boolean
+  /**
+   * `collection`: whether the working settings differ from the preset an
+   * unticked save links. Unticked, those changes stay unsaved: a hint says so.
+   */
+  settingsDiffer?: boolean
 }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ save: [value: { name: string; checked: boolean }] }>()
@@ -47,6 +52,11 @@ const title = computed(() =>
     : props.kind === 'preset'
       ? t('presetSaveTitle')
       : t('renameTitle'),
+)
+
+/** Unticked, the collection links the preset and the changed settings are not saved. */
+const unsavedSettings = computed(
+  () => props.kind === 'collection' && !checked.value && !forced.value && props.settingsDiffer,
 )
 
 const taken = computed(() => props.isTaken?.(draft.value.trim(), checked.value) ?? false)
@@ -87,6 +97,9 @@ function save() {
           }}</span>
         </span>
       </label>
+      <p v-if="unsavedSettings" data-testid="unsaved-settings" class="text-xs text-foreground">
+        {{ t('unsavedSettingsHint') }}
+      </p>
     </form>
     <template #footer>
       <Button variant="outline" @click="open = false">{{ t('cancel') }}</Button>

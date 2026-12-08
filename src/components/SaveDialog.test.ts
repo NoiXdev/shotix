@@ -125,6 +125,26 @@ describe('SaveDialog', () => {
     expect(w.emitted('save')).toBeUndefined()
   })
 
+  it('warns that changed settings stay unsaved while unticked', async () => {
+    const hint = 'Your setting changes are not saved — tick the box or save a preset.'
+    const w = await open({
+      kind: 'collection',
+      name: 'Relaunch',
+      ownSettings: false,
+      presetSelected: true,
+      settingsDiffer: true,
+    })
+    expect(document.body.querySelector('[data-testid="unsaved-settings"]')!.textContent).toBe(hint)
+    checkbox()!.click()
+    await nextTick()
+    expect(document.body.textContent).not.toContain(hint)
+    w.unmount()
+
+    // Settings as the preset has them: nothing to warn about.
+    await open({ kind: 'collection', name: 'Relaunch', ownSettings: false, presetSelected: true })
+    expect(document.body.textContent).not.toContain(hint)
+  })
+
   it('explains a forced "save settings with it"', async () => {
     let w = await open({
       kind: 'collection',

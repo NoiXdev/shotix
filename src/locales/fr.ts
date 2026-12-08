@@ -37,6 +37,8 @@ const fr: Messages = {
     'Les tailles, le thème et les réglages avancés sont alors enregistrés avec la collection. Sinon, elle utilise le préréglage actuel.',
   withSettingsForced:
     'Aucun préréglage n’est sélectionné, les réglages sont donc enregistrés avec la collection.',
+  unsavedSettingsHint:
+    'Vos modifications de réglages ne sont pas enregistrées — cochez la case ou enregistrez un préréglage.',
 
   // Import conflicts
   importTitle: 'Importer',
@@ -47,6 +49,7 @@ const fr: Messages = {
   importReplace: 'Remplacer',
   importKeepBoth: 'Garder les deux',
   importedNotOpened: 'La collection «\u202f{name}\u202f» a été importée mais pas ouverte.',
+  importedPresetNotLoaded: 'Le préréglage «\u202f{name}\u202f» a été importé mais pas chargé.',
 
   // Main
   urls: 'URL, une par ligne',

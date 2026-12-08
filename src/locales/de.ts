@@ -35,6 +35,8 @@ const de: Messages = {
     'Größen, Farbschema und erweiterte Einstellungen gehören dann zur Sammlung. Ohne Haken nutzt sie die aktuelle Vorlage.',
   withSettingsForced:
     'Es ist keine Vorlage gewählt, daher werden die Einstellungen mit der Sammlung gespeichert.',
+  unsavedSettingsHint:
+    'Deine geänderten Einstellungen werden nicht gespeichert – setze den Haken oder speichere eine Vorlage.',
 
   // Import conflicts
   importTitle: 'Importieren',
@@ -45,6 +47,7 @@ const de: Messages = {
   importReplace: 'Ersetzen',
   importKeepBoth: 'Beide behalten',
   importedNotOpened: 'Die Sammlung „{name}“ wurde importiert, aber nicht geöffnet.',
+  importedPresetNotLoaded: 'Die Vorlage „{name}“ wurde importiert, aber nicht geladen.',
 
   // Main
   urls: 'URLs, eine pro Zeile',

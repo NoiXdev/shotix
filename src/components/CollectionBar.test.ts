@@ -77,8 +77,11 @@ describe('CollectionBar', () => {
     expect(lib.collections[0]).toMatchObject({ settings: null, presetId: 'p2' })
   })
 
-  it('new collection saves an empty list under the given name', async () => {
+  it('new collection saves the typed URLs under the given name', async () => {
     const lib = useTestLibrary()
+    // Typed with no collection selected: nothing else holds these URLs.
+    lib.working.collectionId = null
+    lib.working.urls = 'https://typed.test/\nhttps://typed.test/about/'
     const wrapper = mountI18n(CollectionBar)
     await menu(wrapper, 'New collection…')
     const name = document.body.querySelector<HTMLInputElement>('#save-name')!
@@ -89,9 +92,48 @@ describe('CollectionBar', () => {
     bodyButton('Save').click()
     await nextTick()
     const fresh = lib.collections.find((c) => c.name === 'Fresh')!
-    expect(fresh).toMatchObject({ urls: [], settings: testSettings(), presetId: null })
+    expect(fresh).toMatchObject({
+      urls: ['https://typed.test/', 'https://typed.test/about/'],
+      settings: testSettings(),
+      presetId: null,
+    })
     expect(lib.working.collectionId).toBe(fresh.id)
-    expect(lib.working.urls).toBe('')
+    expect(lib.working.urls).toBe('https://typed.test/\nhttps://typed.test/about/')
+    expect(wrapper.text()).not.toContain('Modified')
+  })
+
+  it('new collection with an empty field saves an empty list', async () => {
+    const lib = useTestLibrary()
+    lib.working.collectionId = null
+    lib.working.urls = ''
+    const wrapper = mountI18n(CollectionBar)
+    await menu(wrapper, 'New collection…')
+    const name = document.body.querySelector<HTMLInputElement>('#save-name')!
+    name.value = 'Empty'
+    name.dispatchEvent(new Event('input'))
+    await nextTick()
+    bodyButton('Save').click()
+    await nextTick()
+    expect(lib.collections.find((c) => c.name === 'Empty')).toMatchObject({ urls: [] })
+  })
+
+  it('the save dialog warns when changed settings would stay unsaved', async () => {
+    const lib = useTestLibrary()
+    lib.working.settings.dpr = 2
+    const wrapper = mountI18n(CollectionBar)
+    await wrapper.get('[data-testid="collection-save"]').trigger('click')
+    await nextTick()
+    // The linked collection is saved unticked by default.
+    expect(document.body.querySelector('[data-testid="unsaved-settings"]')).not.toBeNull()
+    bodyButton('Cancel').click()
+    await nextTick()
+
+    lib.working.settings.dpr = 1
+    lib.working.urls += '\nhttps://example.com/contact/'
+    await nextTick()
+    await wrapper.get('[data-testid="collection-save"]').trigger('click')
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="unsaved-settings"]')).toBeNull()
   })
 
   it('rename, duplicate and delete', async () => {
@@ -350,6 +392,81 @@ describe('CollectionBar', () => {
       return next
     })
   }
+
+  /** An import of the preset "Standard" that replaces `p1`, the selected preset. */
+  function importReplacingSelectedPreset() {
+    const { out: _out, ...exchanged } = testSettings({ dpr: 3 })
+    void _out
+    const file = { schema: 1, kind: 'preset' as const, name: 'Standard', settings: exchanged }
+    vi.mocked(api.importExchange).mockResolvedValue({
+      file,
+      conflict: { kind: 'preset-file-name-exists', presetId: 'p1' },
+    })
+    vi.mocked(api.applyImport).mockImplementation(async (l: Library) => {
+      const next = JSON.parse(JSON.stringify(l)) as Library
+      next.presets[0].settings = testSettings({ dpr: 3 })
+      return next
+    })
+  }
+
+  it('import replace of the selected preset reloads the working settings', async () => {
+    useTestLibrary()
+    importReplacingSelectedPreset()
+    const wrapper = mountI18n(CollectionBar)
+    await menu(wrapper, 'Import…')
+    bodyButton('Replace').click()
+    await flushPromises()
+    const state = useLibrary().lib.value!
+    expect(state.working).toMatchObject({ collectionId: 'c1', presetId: 'p1' })
+    expect(state.working.settings.dpr).toBe(3)
+    expect(document.body.textContent).not.toContain('Discard unsaved changes?')
+    expect(wrapper.text()).not.toContain('Modified')
+  })
+
+  it('import replace of the selected preset asks before dropping changed settings', async () => {
+    const lib = useTestLibrary()
+    lib.working.settings.dpr = 2
+    importReplacingSelectedPreset()
+    const wrapper = mountI18n(CollectionBar)
+    await menu(wrapper, 'Import…')
+    bodyButton('Replace').click()
+    await flushPromises()
+    let state = useLibrary().lib.value!
+    expect(document.body.textContent).toContain('Discard unsaved changes?')
+    document.body.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-cancel"]')!.click()
+    await nextTick()
+    expect(state.working.settings.dpr).toBe(2)
+    expect(wrapper.get('[data-testid="collection-notice"]').text()).toBe(
+      'The preset “Standard” was imported but not loaded.',
+    )
+
+    // Again, and this time the changes go.
+    state.working.settings.dpr = 2
+    await menu(wrapper, 'Import…')
+    bodyButton('Replace').click()
+    await flushPromises()
+    bodyButton('Discard').click()
+    await nextTick()
+    state = useLibrary().lib.value!
+    expect(state.working).toMatchObject({ collectionId: 'c1', presetId: 'p1' })
+    expect(state.working.settings.dpr).toBe(3)
+    expect(wrapper.text()).not.toContain('Modified')
+  })
+
+  it('import replace of a preset that is not selected leaves the working state alone', async () => {
+    const lib = useTestLibrary()
+    lib.working.presetId = 'p2'
+    lib.working.settings = testSettings({ dpr: 2, sizes: ['1920x1080'] })
+    importReplacingSelectedPreset()
+    const wrapper = mountI18n(CollectionBar)
+    await menu(wrapper, 'Import…')
+    bodyButton('Replace').click()
+    await flushPromises()
+    const state = useLibrary().lib.value!
+    expect(state.working.presetId).toBe('p2')
+    expect(state.working.settings.dpr).toBe(2)
+    expect(document.body.textContent).not.toContain('Discard unsaved changes?')
+  })
 
   it('import replace can link the existing preset when its name clashes too', async () => {
     useTestLibrary()
