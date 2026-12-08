@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 pub const LATEST_ENDPOINT: &str = "https://api.github.com/repos/NoiXdev/shotix/releases/latest";
@@ -15,7 +15,7 @@ pub enum UpdateError {
     Status(u16),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Release {
     /// Version without a leading `v`.
     pub version: String,
@@ -109,6 +109,18 @@ mod tests {
         assert!(!should_notify("1.2.0", &latest, Some("v1.3.0"), true));
         assert!(should_notify("1.2.0", &latest, Some("1.2.5"), true));
         assert!(!should_notify("1.3.0", &latest, None, true));
+    }
+
+    #[test]
+    fn release_json_shape() {
+        let r = Release {
+            version: "1.3.0".into(),
+            url: "https://example.test/r".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(r).unwrap(),
+            serde_json::json!({"version": "1.3.0", "url": "https://example.test/r"})
+        );
     }
 
     #[test]

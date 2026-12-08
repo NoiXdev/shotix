@@ -66,7 +66,12 @@ pub struct ExchangeFile {
     pub body: ExchangeBody,
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase"
+)]
 pub enum Conflict {
     None,
     /// A collection file names a preset that already exists.
@@ -83,7 +88,8 @@ pub enum Conflict {
     },
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum ImportChoice {
     LinkToExistingPreset,
     KeepOwnSettings,
@@ -690,5 +696,41 @@ mod tests {
             read_exchange(&path),
             Err(ExchangeError::TooNew { found: 2 })
         ));
+    }
+
+    #[test]
+    fn conflict_and_choice_json_shapes() {
+        let json = |c: Conflict| serde_json::to_value(c).unwrap();
+        assert_eq!(json(Conflict::None), serde_json::json!({"kind": "none"}));
+        assert_eq!(
+            json(Conflict::PresetNameExists {
+                preset_id: "p".into()
+            }),
+            serde_json::json!({"kind": "preset-name-exists", "presetId": "p"})
+        );
+        assert_eq!(
+            json(Conflict::CollectionNameExists {
+                collection_id: "c".into()
+            }),
+            serde_json::json!({"kind": "collection-name-exists", "collectionId": "c"})
+        );
+        assert_eq!(
+            json(Conflict::PresetFileNameExists {
+                preset_id: "p".into()
+            }),
+            serde_json::json!({"kind": "preset-file-name-exists", "presetId": "p"})
+        );
+        for (text, choice) in [
+            (
+                "link-to-existing-preset",
+                ImportChoice::LinkToExistingPreset,
+            ),
+            ("keep-own-settings", ImportChoice::KeepOwnSettings),
+            ("replace", ImportChoice::Replace),
+            ("keep-both", ImportChoice::KeepBoth),
+        ] {
+            let parsed: ImportChoice = serde_json::from_value(serde_json::json!(text)).unwrap();
+            assert_eq!(parsed, choice);
+        }
     }
 }
