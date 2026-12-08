@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use shotix_core::browser::{self, DEFAULT_BASE_URL, Progress};
+use shotix_core::browser::{self, BrowserError, DEFAULT_BASE_URL, Progress};
 use shotix_core::engine::{self, Job};
 use shotix_core::events::{Event, Summary};
 use shotix_core::exchange::{self, Conflict, ExchangeBody, ExchangeFile, ImportChoice};
@@ -135,28 +135,40 @@ fn progress_events<R: Runtime>(app: &AppHandle<R>) -> impl Fn(Progress) + Send +
     }
 }
 
-async fn builtin_browser<R: Runtime>(
+/// The browser for runs, the same for `ensure_browser` and `run_shoot`: the
+/// configured one (`SHOTIX_CHROME`, then the library setting) when it exists,
+/// otherwise the built-in one, downloaded first if needed (with
+/// `browser-download` events).
+async fn resolve_browser<R: Runtime>(
     app: &AppHandle<R>,
-    root: &Path,
+    state: &AppState,
     cancel: &CancellationToken,
-) -> Result<PathBuf, String> {
-    browser::ensure_builtin(root, DEFAULT_BASE_URL, progress_events(app), cancel)
-        .await
-        .map_err(|e| format!("cannot provide the browser: {e}"))
+) -> Result<PathBuf, BrowserError> {
+    if let Some(path) = state.configured_browser().filter(|p| p.is_file()) {
+        return Ok(path);
+    }
+    browser::ensure_builtin(
+        state.browser_root(),
+        DEFAULT_BASE_URL,
+        progress_events(app),
+        cancel,
+    )
+    .await
 }
 
-/// The browser to use: the configured one when it exists, otherwise the
-/// built-in one, downloaded first if needed (with `browser-download` events).
+fn provide_error(e: BrowserError) -> String {
+    format!("cannot provide the browser: {e}")
+}
+
 #[tauri::command]
 pub async fn ensure_browser<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    if let Some(path) = state.configured_browser().filter(|p| p.is_file()) {
-        return Ok(path.to_string_lossy().into_owned());
-    }
     let task = state.begin_task(false);
-    let path = builtin_browser(&app, state.browser_root(), &task.token).await?;
+    let path = resolve_browser(&app, &state, &task.token)
+        .await
+        .map_err(provide_error)?;
     Ok(path.to_string_lossy().into_owned())
 }
 
@@ -214,20 +226,18 @@ pub async fn run_shoot<R: Runtime>(
     }
     let run = state.begin_run()?;
 
-    let browser = match state.configured_browser() {
-        Some(path) => path,
-        None => match builtin_browser(&app, state.browser_root(), &run.token).await {
-            Ok(path) => path,
-            Err(message) => {
-                emit(
-                    &app,
-                    &Event::Fatal {
-                        message: message.clone(),
-                    },
-                );
-                return Err(message);
-            }
-        },
+    let browser = match resolve_browser(&app, &state, &run.token).await {
+        Ok(path) => path,
+        Err(e) => {
+            let message = provide_error(e);
+            emit(
+                &app,
+                &Event::Fatal {
+                    message: message.clone(),
+                },
+            );
+            return Err(message);
+        }
     };
     engine::shoot(
         Job { urls, settings },
@@ -694,17 +704,67 @@ mod tests {
         assert_eq!(app_bundle_executable(other.clone()), other);
     }
 
-    #[tokio::test]
-    async fn ensure_browser_uses_an_existing_configured_browser() {
-        let root = tempfile::tempdir().unwrap();
-        let chrome = root.path().join("my-chrome");
-        std::fs::write(&chrome, b"").unwrap();
-        let app = app_with(root.path(), Some(chrome.clone()));
-        let path = ensure_browser(app.handle().clone(), app.state())
+    /// A browser that exits at once with an error: launching it fails fast.
+    #[cfg(unix)]
+    fn failing_browser(path: &Path) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path.to_path_buf()
+    }
+
+    /// The browsers `ensure_browser` and `run_shoot` use. The run fails to
+    /// launch the stand-in browser, and its error names the path it used.
+    #[cfg(unix)]
+    async fn chosen_browsers(app: &App<MockRuntime>, root: &Path) -> (PathBuf, String) {
+        let ensured = ensure_browser(app.handle().clone(), app.state())
             .await
             .unwrap();
-        assert_eq!(PathBuf::from(path), chrome);
+        let run_error = run_shoot(
+            app.handle().clone(),
+            app.state(),
+            vec!["https://a.test/".into()],
+            settings(&root.join("out")),
+        )
+        .await
+        .unwrap_err();
+        (PathBuf::from(ensured), run_error)
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn ensure_browser_and_run_shoot_use_an_existing_configured_browser() {
+        let root = tempfile::tempdir().unwrap();
+        let chrome = failing_browser(&root.path().join("my-chrome"));
+        let app = app_with(root.path(), Some(chrome.clone()));
+        let (ensured, run_error) = chosen_browsers(&app, root.path()).await;
+        assert_eq!(ensured, chrome);
+        assert!(
+            run_error.contains(&format!("cannot start browser {}", chrome.display())),
+            "{run_error}"
+        );
         assert!(!root.path().join("data/browser").exists(), "no download");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_missing_configured_browser_falls_back_to_the_builtin_one() {
+        let root = tempfile::tempdir().unwrap();
+        // Installed already, so nothing is downloaded.
+        let builtin = failing_browser(
+            &paths(root.path())
+                .browser_root
+                .join(CHROME_VERSION)
+                .join(Platform::current().unwrap().executable()),
+        );
+        let app = app_with(root.path(), Some(root.path().join("gone/chrome")));
+        let (ensured, run_error) = chosen_browsers(&app, root.path()).await;
+        assert_eq!(ensured, builtin);
+        assert!(
+            run_error.contains(&format!("cannot start browser {}", builtin.display())),
+            "{run_error}"
+        );
     }
 
     /// Serves `body` as the latest release.
