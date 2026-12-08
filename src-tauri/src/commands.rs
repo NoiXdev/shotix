@@ -12,7 +12,7 @@ use shotix_core::exchange::{self, Conflict, ExchangeBody, ExchangeFile, ImportCh
 use shotix_core::library::{Library, LoadOutcome};
 use shotix_core::settings::Settings;
 use shotix_core::update::{self, Release};
-use shotix_core::urls::collect_urls;
+use shotix_core::urls::{parse_url, url_list_lines};
 use tauri::{AppHandle, Emitter, LogicalSize, Runtime, State, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use tauri_plugin_opener::OpenerExt;
@@ -255,6 +255,17 @@ fn run_settings(mut settings: Settings) -> Result<Settings, String> {
     Ok(settings)
 }
 
+/// The URLs a run captures: every entry not blank is a URL. Unlike the CLI,
+/// the app never reads an entry as a file: a list is loaded into the field
+/// first, so nothing in a collection (an import included) reads local files.
+fn run_urls(inputs: &[String]) -> Result<Vec<url::Url>, String> {
+    inputs
+        .iter()
+        .filter(|u| !u.trim().is_empty())
+        .map(|u| parse_url(u).map_err(message))
+        .collect()
+}
+
 /// Captures `urls` with `settings`, sending every engine event. One run at a
 /// time: a second one fails with "busy".
 #[tauri::command]
@@ -265,13 +276,7 @@ pub async fn run_shoot<R: Runtime>(
     settings: Settings,
 ) -> Result<Summary, String> {
     let settings = run_settings(settings)?;
-    let inputs: Vec<String> = urls
-        .iter()
-        .map(|u| u.trim())
-        .filter(|u| !u.is_empty())
-        .map(String::from)
-        .collect();
-    let urls = collect_urls(&inputs).map_err(message)?;
+    let urls = run_urls(&urls)?;
     if urls.is_empty() {
         // Nothing to capture: no reason to provide a browser.
         return Err("no URL given".into());
@@ -394,9 +399,18 @@ pub async fn pick_folder<R: Runtime>(app: AppHandle<R>) -> Result<Option<String>
         .transpose()
 }
 
-/// A text file of URLs; returns its contents.
+/// The entries of a URL list file, as the CLI reads them: one per line,
+/// without blank lines and `#` comments.
+async fn read_url_list(path: &Path) -> Result<Vec<String>, String> {
+    let text = tokio::fs::read_to_string(path)
+        .await
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    Ok(url_list_lines(&text))
+}
+
+/// A text file of URLs; returns its entries.
 #[tauri::command]
-pub async fn pick_url_list<R: Runtime>(app: AppHandle<R>) -> Result<Option<String>, String> {
+pub async fn pick_url_list<R: Runtime>(app: AppHandle<R>) -> Result<Option<Vec<String>>, String> {
     let picked = dialog_result(|done| {
         app.dialog()
             .file()
@@ -407,10 +421,7 @@ pub async fn pick_url_list<R: Runtime>(app: AppHandle<R>) -> Result<Option<Strin
     let Some(path) = picked.map(into_path).transpose()? else {
         return Ok(None);
     };
-    let text = tokio::fs::read_to_string(&path)
-        .await
-        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    Ok(Some(text.trim_start_matches('\u{feff}').to_string()))
+    read_url_list(&path).await.map(Some)
 }
 
 #[tauri::command]
@@ -668,6 +679,45 @@ mod tests {
             let e = resolved(relative).unwrap_err();
             assert!(e.contains("full path") && e.contains(relative), "{e}");
         }
+    }
+
+    #[test]
+    fn run_inputs_are_urls_never_files() {
+        let root = tempfile::tempdir().unwrap();
+        let list = root.path().join("list.txt");
+        std::fs::write(&list, "https://from-the-file.test/\n").unwrap();
+        let urls = run_urls(&[
+            " https://a.test/ ".into(),
+            "".into(),
+            "b.test/x".into(),
+            list.to_string_lossy().into_owned(),
+        ])
+        .unwrap();
+        let urls: Vec<&str> = urls.iter().map(|u| u.as_str()).collect();
+        assert_eq!(urls.len(), 3, "{urls:?}");
+        assert_eq!(urls[..2], ["https://a.test/", "https://b.test/x"]);
+        assert!(!urls[2].contains("from-the-file"), "{urls:?}");
+        let e = run_urls(&["exa mple.test".into()]).unwrap_err();
+        assert!(e.contains("invalid URL"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn url_lists_are_read_like_the_cli_reads_them() {
+        let root = tempfile::tempdir().unwrap();
+        let list = root.path().join("list.txt");
+        std::fs::write(
+            &list,
+            "\u{feff}# Staging\r\nhttps://a.test/\r\n\r\n  b.test/x  \r\n# done\r\n",
+        )
+        .unwrap();
+        assert_eq!(
+            read_url_list(&list).await.unwrap(),
+            ["https://a.test/", "b.test/x"]
+        );
+        let e = read_url_list(&root.path().join("gone.txt"))
+            .await
+            .unwrap_err();
+        assert!(e.contains("gone.txt"), "{e}");
     }
 
     #[tokio::test]

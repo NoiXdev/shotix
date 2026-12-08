@@ -9,14 +9,31 @@ vi.mock('../lib/api')
 beforeEach(() => vi.resetAllMocks())
 
 describe('UrlField', () => {
-  it('load list appends the lines of the picked file', async () => {
-    vi.mocked(api.pickUrlList).mockResolvedValue('https://b.test/\nhttps://c.test/\n')
+  it('load list appends the entries of the picked file', async () => {
+    // The backend reads the file as the CLI does: comments and blank lines are gone.
+    vi.mocked(api.pickUrlList).mockResolvedValue(['https://b.test/', 'c.test/x'])
     const wrapper = mountI18n(UrlField, { props: { modelValue: 'https://a.test/\n' } })
     await wrapper.get('button').trigger('click')
     await flushPromises()
     expect(wrapper.emitted('update:modelValue')).toEqual([
-      ['https://a.test/\nhttps://b.test/\nhttps://c.test/'],
+      ['https://a.test/\nhttps://b.test/\nc.test/x'],
     ])
+  })
+
+  it('load list fills an empty field', async () => {
+    vi.mocked(api.pickUrlList).mockResolvedValue(['https://b.test/'])
+    const wrapper = mountI18n(UrlField, { props: { modelValue: '  ' } })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('update:modelValue')).toEqual([['https://b.test/']])
+  })
+
+  it('a list without entries changes nothing', async () => {
+    vi.mocked(api.pickUrlList).mockResolvedValue([])
+    const wrapper = mountI18n(UrlField, { props: { modelValue: 'https://a.test/' } })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 
   it('a cancelled pick changes nothing', async () => {

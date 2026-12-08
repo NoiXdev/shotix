@@ -44,6 +44,25 @@ fn parse(input: &str) -> Result<Url, UrlError> {
     })
 }
 
+/// One URL: `http(s)://` is optional, `https://` is assumed. Never reads a
+/// file, unlike `collect_urls`.
+pub fn parse_url(input: &str) -> Result<Url, UrlError> {
+    parse(input.trim())
+}
+
+/// The entries of a URL list file: one per line, trimmed, without blank
+/// lines and `#` comments; a leading BOM and CRLF line ends are fine.
+pub fn url_list_lines(text: &str) -> Vec<String> {
+    text.trim_start_matches('\u{feff}')
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(String::from)
+        .collect()
+}
+
+/// The URLs of the CLI's inputs: each one a URL, or a text file with one URL
+/// per line (see `url_list_lines`).
 pub fn collect_urls(inputs: &[String]) -> Result<Vec<Url>, UrlError> {
     let mut urls = Vec::new();
     for input in inputs {
@@ -55,12 +74,8 @@ pub fn collect_urls(inputs: &[String]) -> Result<Vec<Url>, UrlError> {
                 path: input.to_string(),
                 source,
             })?;
-            for line in text.trim_start_matches('\u{feff}').lines() {
-                let line = line.trim();
-                if line.is_empty() || line.starts_with('#') {
-                    continue;
-                }
-                urls.push(parse(line)?);
+            for line in url_list_lines(&text) {
+                urls.push(parse(&line)?);
             }
         } else {
             urls.push(parse(input)?);
@@ -205,5 +220,33 @@ mod tests {
     fn bare_host_gets_https() {
         let urls = collect_urls(&["example.com/x".into()]).unwrap();
         assert_eq!(urls[0].as_str(), "https://example.com/x");
+    }
+
+    #[test]
+    fn url_list_lines_skip_comments_and_blank_lines() {
+        assert_eq!(
+            url_list_lines("\u{feff}https://a.test/\r\n# staging\r\n\r\n  b.test/x  \r\n\t#x\n"),
+            ["https://a.test/", "b.test/x"]
+        );
+        assert!(url_list_lines("").is_empty());
+        assert!(url_list_lines("# only a comment\n").is_empty());
+    }
+
+    #[test]
+    fn parse_url_never_reads_a_file() {
+        let f = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(f.path(), "https://from-the-file.test/\n").unwrap();
+        let path = f.path().to_string_lossy().into_owned();
+        // A path is taken for a URL, as any other text without a scheme.
+        let url = parse_url(&path).unwrap();
+        assert!(!url.as_str().contains("from-the-file"), "{url}");
+        assert_eq!(
+            parse_url(" HTTP://b.test/ ").unwrap().as_str(),
+            "http://b.test/"
+        );
+        assert!(matches!(
+            parse_url("exa mple.test"),
+            Err(UrlError::Invalid { .. })
+        ));
     }
 }

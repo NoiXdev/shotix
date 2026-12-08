@@ -10,14 +10,15 @@ defineProps<{ disabled?: boolean }>()
 const { t } = useI18n()
 const error = ref<string | null>(null)
 
-/** Appends the lines of a picked `.txt` list. */
+/** Appends the entries of a picked `.txt` list, one per line. */
 async function loadList() {
   error.value = null
   try {
-    const text = await api.pickUrlList()
-    if (text === null || !text.trim()) return
+    const entries = await api.pickUrlList()
+    if (entries === null || entries.length === 0) return
     const current = urls.value.trimEnd()
-    urls.value = current ? `${current}\n${text.trim()}` : text.trim()
+    const added = entries.join('\n')
+    urls.value = current ? `${current}\n${added}` : added
   } catch (e) {
     error.value = String(e)
   }

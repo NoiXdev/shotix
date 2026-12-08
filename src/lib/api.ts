@@ -82,8 +82,11 @@ export function pickFolder(): Promise<string | null> {
   return invoke('pick_folder')
 }
 
-/** The contents of a picked `.txt` URL list; `null` when cancelled. */
-export function pickUrlList(): Promise<string | null> {
+/**
+ * The entries of a picked `.txt` URL list, read as the CLI reads it (no
+ * blank lines, no `#` comments); `null` when cancelled.
+ */
+export function pickUrlList(): Promise<string[] | null> {
   return invoke('pick_url_list')
 }
 
