@@ -33,6 +33,10 @@
     "targets": "all",
     "category": "Utility",
     "shortDescription": "Full-page screenshots of websites",
+    "resources": {
+      "../LICENSE": "LICENSE.txt",
+      "../THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt"
+    },
     "externalBin": [
       "binaries/shotix"
     ],

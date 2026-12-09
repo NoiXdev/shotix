@@ -104,3 +104,7 @@ in [SECURITY.md](SECURITY.md).
 ## Licence
 
 [MIT](LICENSE), Copyright (c) 2026 NoiXdev.
+
+Third-party components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md);
+their full licence texts are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
+`LICENSE` and `THIRD-PARTY-LICENSES.txt` are also included in every download.
