@@ -1558,7 +1558,9 @@ mod tests {
         ours.into_iter()
             .filter(|pid| {
                 sys.process(*pid)
-                    .is_some_and(|p| p.name().to_string_lossy().contains("chrome-headless-shell"))
+                    // Linux reports the kernel's process name, cut to 15
+                    // bytes: "chrome-headless", not "chrome-headless-shell".
+                    .is_some_and(|p| p.name().to_string_lossy().starts_with("chrome-headless"))
             })
             .collect()
     }
