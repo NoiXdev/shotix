@@ -107,4 +107,5 @@ in [SECURITY.md](SECURITY.md).
 
 Third-party components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md);
 their full licence texts are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
-`LICENSE` and `THIRD-PARTY-LICENSES.txt` are also included in every download.
+The licence (`LICENSE`, shipped as `LICENSE.txt` in the apps), the notices table and
+`THIRD-PARTY-LICENSES.txt` are included in every download.

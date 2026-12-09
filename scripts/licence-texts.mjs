@@ -26,17 +26,23 @@ function compare(a, b) {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
+function isFile(path) {
+  try {
+    return statSync(path).isFile()
+  } catch {
+    return false // dangling symlink or unreadable entry
+  }
+}
+
 /** Licence files of a package directory, sorted by name: [{ name, text }]. */
 export function findLicenceFiles(dir, licenseFile) {
   const names = new Set()
   if (existsSync(dir)) {
     for (const name of readdirSync(dir)) {
-      if (FILE_PATTERN.test(name) && statSync(join(dir, name)).isFile()) names.add(name)
+      if (FILE_PATTERN.test(name) && isFile(join(dir, name))) names.add(name)
     }
   }
-  if (licenseFile && existsSync(join(dir, licenseFile)) && statSync(join(dir, licenseFile)).isFile()) {
-    names.add(licenseFile)
-  }
+  if (licenseFile && isFile(join(dir, licenseFile))) names.add(licenseFile)
   return [...names]
     .sort(compare)
     .map((name) => ({ name, text: normalise(readFileSync(join(dir, name), 'utf8')) }))
@@ -86,7 +92,11 @@ export function resolveIds(expression, has) {
     }
     const needed = [token]
     if (tokens[pos] === 'WITH') {
-      needed.push(tokens[pos + 1])
+      const exception = tokens[pos + 1]
+      if (exception === undefined || ['AND', 'OR', 'WITH', '(', ')'].includes(exception)) {
+        throw new Error(`unexpected ${exception ?? 'end'} after WITH`)
+      }
+      needed.push(exception)
       pos += 2
     }
     const absent = needed.filter((id) => !has(id))
@@ -102,7 +112,17 @@ export function resolveIds(expression, has) {
 /** Standard texts for an expression; throws naming the component when it cannot be met. */
 export function standardTexts(component, licensesDir = LICENSES_DIR) {
   const has = (id) => existsSync(join(licensesDir, `${id}.txt`))
-  const { ids, missing } = resolveIds(component.license, has)
+  let resolved
+  try {
+    resolved = resolveIds(component.license, has)
+  } catch (error) {
+    throw new Error(
+      `${component.name} ${component.version}: cannot parse licence expression ` +
+        `"${component.license}": ${error.message}`,
+      { cause: error },
+    )
+  }
+  const { ids, missing } = resolved
   if (ids === null) {
     throw new Error(
       `${component.name} ${component.version}: no licence file shipped and no vendored text for ` +
@@ -116,10 +136,20 @@ export function standardTexts(component, licensesDir = LICENSES_DIR) {
   )
 }
 
-/** All distinct texts of a component: its own files, else the standard texts. */
+/**
+ * All distinct texts of a component: its own files, plus the standard texts when none
+ * of those is a licence file proper (LICEN*, COPYING* or the declared licence file),
+ * e.g. a package that ships only a NOTICE or COPYRIGHT file.
+ */
 export function textsFor(component, licensesDir = LICENSES_DIR) {
   const files = findLicenceFiles(component.dir, component.licenseFile)
-  const texts = files.length > 0 ? files.map((file) => file.text) : standardTexts(component, licensesDir)
+  const hasLicenceFile = files.some(
+    (file) => /^(LICEN|COPYING)/i.test(file.name) || file.name === component.licenseFile,
+  )
+  const texts = [
+    ...files.map((file) => file.text),
+    ...(hasLicenceFile ? [] : standardTexts(component, licensesDir)),
+  ]
   return [...new Set(texts)]
 }
 

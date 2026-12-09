@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -37,6 +37,14 @@ describe('findLicenceFiles', () => {
   })
 })
 
+describe('findLicenceFiles with a dangling symlink', () => {
+  it('skips entries that cannot be stat-ed', () => {
+    const dir = tmp({ LICENSE: 'ok' })
+    symlinkSync(join(dir, 'missing-target'), join(dir, 'LICENSE-BROKEN'))
+    expect(findLicenceFiles(dir).map((f) => f.name)).toEqual(['LICENSE'])
+  })
+})
+
 describe('resolveIds', () => {
   const has = (id) => ['MIT', 'Apache-2.0', 'LLVM-exception'].includes(id)
 
@@ -54,6 +62,10 @@ describe('resolveIds', () => {
       'MIT',
       'Apache-2.0',
     ])
+  })
+
+  it('rejects a trailing WITH', () => {
+    expect(() => resolveIds('Apache-2.0 WITH', has)).toThrow(/WITH/)
   })
 
   it('is unsatisfiable when an AND side or every OR side is missing', () => {
@@ -76,6 +88,31 @@ describe('textsFor', () => {
     expect(() => textsFor({ name: 'odd', version: '2.0.0', license: 'Weird-1.0', dir }, standard)).toThrow(
       /odd 2\.0\.0.*Weird-1\.0/,
     )
+  })
+})
+
+describe('textsFor with notice-only packages', () => {
+  const std = tmp({ 'MIT.txt': 'MIT standard text\n', 'Apache-2.0.txt': 'Apache standard text\n' })
+
+  it('adds the standard texts to a COPYRIGHT-only package', () => {
+    const dir = tmp({ 'COPYRIGHT-RUST.txt': 'Copyright the Rust developers' })
+    const texts = textsFor({ name: 'r', version: '1', license: 'Apache-2.0/MIT', dir }, std)
+    expect(texts).toHaveLength(3)
+    expect(texts[0]).toBe('Copyright the Rust developers')
+    expect(texts.join('\n')).toContain('standard text of Apache-2.0')
+    expect(texts.join('\n')).toContain('standard text of MIT')
+  })
+
+  it('does not add standard texts when a LICENSE file exists', () => {
+    const dir = tmp({ LICENSE: 'own', NOTICE: 'notice' })
+    expect(textsFor({ name: 'r', version: '1', license: 'MIT', dir }, std)).toEqual(['own', 'notice'])
+  })
+
+  it('names the component when the expression does not parse', () => {
+    const dir = tmp({})
+    expect(() =>
+      textsFor({ name: 'bad', version: '3.1.0', license: 'MIT WITH', dir }, std),
+    ).toThrow(/^bad 3\.1\.0: .*MIT WITH/)
   })
 })
 
