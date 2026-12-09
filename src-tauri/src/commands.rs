@@ -324,7 +324,11 @@ pub async fn run_shoot<R: Runtime>(
         }
     };
     engine::shoot_recorded(
-        Job { urls, settings },
+        Job {
+            urls,
+            settings,
+            name: None,
+        },
         &browser,
         |event| emit(&app, &event),
         run.token.clone(),

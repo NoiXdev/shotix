@@ -24,6 +24,8 @@ ring.workspace = true
 futures-util.workspace = true
 zip.workspace = true
 semver.workspace = true
+# Local time for the job subfolder name.
+chrono.workspace = true
 chromiumoxide.workspace = true
 # Decodes CDP screenshot data.
 base64.workspace = true

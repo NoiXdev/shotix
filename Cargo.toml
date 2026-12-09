@@ -30,6 +30,8 @@ futures-util = "0.3"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 axum = "0.8"
 semver = "1"
+# Local time for the job subfolder name.
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 chromiumoxide = "0.9"
 libc = "0.2"
 base64 = "0.22"

@@ -73,7 +73,11 @@ async fn run_with(
     let cancel = CancellationToken::new();
     let (sink, token) = (events.clone(), cancel.clone());
     let summary = shoot(
-        Job { urls, settings },
+        Job {
+            urls,
+            settings,
+            name: None,
+        },
         browser,
         move |event| {
             if cancel_on_first_ok && matches!(event, Event::Ok(_)) {
@@ -443,6 +447,7 @@ async fn cancel_aborts_a_shot_in_progress() {
                     timeout: 0,
                     ..settings(dir.path())
                 },
+                name: None,
             },
             &browser,
             move |event| {
@@ -592,6 +597,7 @@ async fn a_run_records_its_browser_while_it_runs() {
         Job {
             urls: vec![site.join("basic.html").unwrap()],
             settings: settings(dir.path()),
+            name: None,
         },
         &browser,
         move |event| {

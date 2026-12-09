@@ -2,6 +2,7 @@ pub mod browser;
 pub mod engine;
 pub mod events;
 pub mod exchange;
+pub mod jobdir;
 pub mod library;
 mod net;
 pub mod paths;

@@ -51,6 +51,8 @@ pub struct Settings {
     pub wait: u64,
     pub timeout: u64,
     pub out: PathBuf,
+    /// Write each run to a folder of its own inside `out`.
+    pub subfolder: bool,
 }
 
 impl Default for Settings {
@@ -66,6 +68,7 @@ impl Default for Settings {
             wait: 0,
             timeout: 60_000,
             out: PathBuf::from("./shots"),
+            subfolder: false,
         }
     }
 }
@@ -75,6 +78,7 @@ impl Settings {
         Settings {
             themes: vec![Theme::Light, Theme::Dark],
             mobile: true,
+            subfolder: true,
             out: pictures_dir.join("Shotix"),
             ..Settings::default()
         }
@@ -157,6 +161,14 @@ pub fn parse_cookie_list(s: &str) -> Result<Vec<Cookie>, SettingsError> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn subfolder_defaults() {
+        let s: super::Settings = serde_json::from_str("{}").unwrap();
+        assert!(!s.subfolder);
+        assert!(!super::Settings::default().subfolder);
+        assert!(super::Settings::gui_default(std::path::Path::new("/p")).subfolder);
+    }
+
     use super::*;
 
     #[test]

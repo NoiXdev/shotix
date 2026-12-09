@@ -282,7 +282,11 @@ impl Args {
         settings.validate().map_err(CliError::Usage)?;
         let mut urls = collection;
         urls.extend(collect_urls(&self.inputs)?);
-        Ok(Job { urls, settings })
+        Ok(Job {
+            urls,
+            settings,
+            name: None,
+        })
     }
 }
 

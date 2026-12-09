@@ -19,6 +19,7 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use crate::events::{Event, ShotInfo, Summary};
+use crate::jobdir;
 use crate::settings::{Cookie, Settings, SettingsError};
 use crate::urls::FileNamer;
 use page::ShotSetup;
@@ -28,6 +29,8 @@ use page::ShotSetup;
 pub struct Job {
     pub urls: Vec<Url>,
     pub settings: Settings,
+    /// The job's name (a collection name), used for its subfolder.
+    pub name: Option<String>,
 }
 
 /// Run-level failures. Failures of single shots are `Event::Error`s instead.
@@ -83,7 +86,11 @@ pub async fn shoot_recorded(
     cancel: CancellationToken,
     processes: &BrowserProcesses,
 ) -> Result<Summary, EngineError> {
-    let Job { urls, settings } = job;
+    let Job {
+        urls,
+        settings,
+        name,
+    } = job;
     let fatal = |e: EngineError| {
         on_event(Event::Fatal {
             message: e.to_string(),
@@ -92,7 +99,17 @@ pub async fn shoot_recorded(
     };
 
     let viewports = settings.viewports().map_err(|e| fatal(e.into()))?;
-    let out = create_out_dir(&settings.out).await.map_err(fatal)?;
+    let mut out = create_out_dir(&settings.out).await.map_err(fatal)?;
+    if settings.subfolder {
+        let dir = jobdir::dir_name(name.as_deref(), chrono::Local::now().naive_local());
+        out = jobdir::create_unique(&out, &dir)
+            .await
+            .map_err(|source| EngineError::OutDir {
+                path: out.clone(),
+                source,
+            })
+            .map_err(fatal)?;
+    }
     let total = urls.len() * viewports.len() * settings.themes.len();
     on_event(Event::Start {
         total,
@@ -481,6 +498,57 @@ mod tests {
         session.close(Duration::ZERO).await;
     }
 
+    #[tokio::test]
+    async fn subfolder_run_reports_the_job_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let settings = Settings {
+            out: tmp.path().join("out"),
+            subfolder: true,
+            ..Settings::default()
+        };
+        let job = |name: Option<&str>| Job {
+            urls: Vec::new(),
+            settings: settings.clone(),
+            name: name.map(str::to_string),
+        };
+        let summary = shoot(
+            job(Some("Shop")),
+            Path::new("chrome"),
+            |_| {},
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        let base = std::path::absolute(&settings.out).unwrap();
+        assert_eq!(summary.out.parent(), Some(base.as_path()));
+        let name = summary
+            .out
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        assert!(name.starts_with("Shop 20"), "{name}");
+        assert!(summary.out.is_dir());
+
+        let flat = Settings {
+            subfolder: false,
+            ..settings.clone()
+        };
+        let summary = shoot(
+            Job {
+                urls: Vec::new(),
+                settings: flat,
+                name: Some("Shop".into()),
+            },
+            Path::new("chrome"),
+            |_| {},
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(summary.out, base);
+    }
+
     #[test]
     fn shoot_future_is_send() {
         fn assert_send<T: Send>(_: T) {}
@@ -488,6 +556,7 @@ mod tests {
             Job {
                 urls: Vec::new(),
                 settings: Settings::default(),
+                name: None,
             },
             Path::new("chrome"),
             |_| {},

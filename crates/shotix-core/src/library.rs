@@ -70,6 +70,7 @@ pub struct Library {
     pub working: Working,
     pub language: Option<String>,
     pub update_check: bool,
+    pub always_on_top: bool,
     pub dismissed_update: Option<String>,
     pub browser: BrowserChoice,
 }
@@ -130,6 +131,7 @@ impl Library {
             },
             language: None,
             update_check: true,
+            always_on_top: false,
             dismissed_update: None,
             browser: BrowserChoice::Builtin,
         }
@@ -276,6 +278,21 @@ impl Library {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn always_on_top_defaults_off_and_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.json");
+        std::fs::write(&path, r#"{"schema":1}"#).unwrap();
+        let (mut lib, _) = Library::load(&path, pics());
+        assert!(!lib.always_on_top);
+        lib.always_on_top = true;
+        let json = serde_json::to_string(&lib).unwrap();
+        assert!(json.contains("\"alwaysOnTop\":true"));
+        std::fs::write(&path, json).unwrap();
+        let (lib, _) = Library::load(&path, pics());
+        assert!(lib.always_on_top);
+    }
+
     use super::*;
     use crate::settings::Settings;
     use std::path::Path;
