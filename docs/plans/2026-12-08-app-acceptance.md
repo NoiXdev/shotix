@@ -302,6 +302,19 @@ Before each check, note `ls -d $TMPDIR/shotix-profile-*`.
 
   Note anything else.
 
+- **M6 — Job subfolder and always on top** (Plan 5)
+  1. Load a collection, keep *Subfolder for each run* on, run twice. Expected:
+     two folders `<collection> YYYY-MM-DD HH-MM-SS` in the output folder;
+     *Open folder* opens the run's own folder.
+  2. Start a run and cancel it while the browser is still starting. Expected:
+     no new empty folder.
+  3. Turn on *Keep window on top*, click another app. Expected: Shotix stays
+     above it. Press *Choose…* for the output folder. Expected: the dialog
+     shows above Shotix. Repeat step 3 on Windows and Linux (test builds).
+  4. Relaunch. Expected: the window is on top again.
+  5. Retake the docs image of the advanced settings
+     (`noix-docs` `src/assets/shotix/`) so it shows both new switches.
+
 Afterwards: `rm -rf "$SHOTIX_HOME" /tmp/shotix-check`.
 
 ## Known limitations
