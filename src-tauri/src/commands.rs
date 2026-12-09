@@ -15,7 +15,7 @@ use shotix_core::settings::Settings;
 use shotix_core::update::{self, Release};
 use shotix_core::urls::{parse_url, url_list_lines};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, Runtime, State, WebviewWindow};
-use tauri_plugin_dialog::{DialogExt, FilePath};
+use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
 use tauri_plugin_opener::OpenerExt;
 use tokio_util::sync::CancellationToken;
 
@@ -458,13 +458,19 @@ async fn dialog_result<T: Send + 'static>(
     rx.await.ok().flatten()
 }
 
+/// A file dialog owned by `window`, so it stays above the window, even one
+/// kept on top of all others.
+fn file_dialog<R: Runtime>(window: &WebviewWindow<R>) -> FileDialogBuilder<R> {
+    window.dialog().file().set_parent(window)
+}
+
 fn into_path(p: FilePath) -> Result<PathBuf, String> {
     p.into_path().map_err(message)
 }
 
 #[tauri::command]
-pub async fn pick_folder<R: Runtime>(app: AppHandle<R>) -> Result<Option<String>, String> {
-    let picked = dialog_result(|done| app.dialog().file().pick_folder(done)).await;
+pub async fn pick_folder<R: Runtime>(window: WebviewWindow<R>) -> Result<Option<String>, String> {
+    let picked = dialog_result(|done| file_dialog(&window).pick_folder(done)).await;
     picked
         .map(|p| into_path(p).map(|p| p.to_string_lossy().into_owned()))
         .transpose()
@@ -483,12 +489,11 @@ async fn read_url_list(path: &Path) -> Result<Vec<String>, String> {
 /// dialog's `.txt` filter in the UI language.
 #[tauri::command]
 pub async fn pick_url_list<R: Runtime>(
-    app: AppHandle<R>,
+    window: WebviewWindow<R>,
     filter_name: String,
 ) -> Result<Option<Vec<String>>, String> {
     let picked = dialog_result(|done| {
-        app.dialog()
-            .file()
+        file_dialog(&window)
             .add_filter(filter_name, &["txt"])
             .pick_file(done)
     })
@@ -500,8 +505,8 @@ pub async fn pick_url_list<R: Runtime>(
 }
 
 #[tauri::command]
-pub async fn pick_browser<R: Runtime>(app: AppHandle<R>) -> Result<Option<String>, String> {
-    let picked = dialog_result(|done| app.dialog().file().pick_file(done)).await;
+pub async fn pick_browser<R: Runtime>(window: WebviewWindow<R>) -> Result<Option<String>, String> {
+    let picked = dialog_result(|done| file_dialog(&window).pick_file(done)).await;
     Ok(picked
         .map(into_path)
         .transpose()?
@@ -553,15 +558,14 @@ fn export_file(lib: &Library, kind: ExportKind, id: &str) -> Result<ExchangeFile
 /// exchange file; false when the dialog was cancelled.
 #[tauri::command]
 pub async fn export_exchange<R: Runtime>(
-    app: AppHandle<R>,
+    window: WebviewWindow<R>,
     library: Library,
     kind: ExportKind,
     id: String,
 ) -> Result<bool, String> {
     let file = export_file(&library, kind, &id)?;
     let picked = dialog_result(|done| {
-        app.dialog()
-            .file()
+        file_dialog(&window)
             .set_file_name(exchange_file_name(&file))
             .add_filter("Shotix", &["json"])
             .save_file(done)
@@ -587,12 +591,11 @@ pub struct ImportResult {
 /// session's library.
 #[tauri::command]
 pub async fn import_exchange<R: Runtime>(
-    app: AppHandle<R>,
+    window: WebviewWindow<R>,
     state: State<'_, AppState>,
 ) -> Result<Option<ImportResult>, String> {
     let picked = dialog_result(|done| {
-        app.dialog()
-            .file()
+        file_dialog(&window)
             .add_filter("Shotix", &["json"])
             .pick_file(done)
     })
