@@ -14,7 +14,7 @@ use shotix_core::library::{Library, LoadOutcome};
 use shotix_core::settings::Settings;
 use shotix_core::update::{self, Release};
 use shotix_core::urls::{parse_url, url_list_lines};
-use tauri::{AppHandle, Emitter, LogicalSize, Runtime, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, Runtime, State, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use tauri_plugin_opener::OpenerExt;
 use tokio_util::sync::CancellationToken;
@@ -294,6 +294,7 @@ pub async fn run_shoot<R: Runtime>(
     state: State<'_, AppState>,
     urls: Vec<String>,
     settings: Settings,
+    name: Option<String>,
 ) -> Result<Summary, String> {
     let settings = run_settings(settings)?;
     let urls = run_urls(&urls)?;
@@ -327,7 +328,7 @@ pub async fn run_shoot<R: Runtime>(
         Job {
             urls,
             settings,
-            name: None,
+            name,
         },
         &browser,
         |event| emit(&app, &event),
@@ -348,6 +349,15 @@ fn unstarted_summary(urls: usize, settings: &Settings) -> Summary {
         out: std::path::absolute(out).unwrap_or_else(|_| out.clone()),
         aborted: true,
     }
+}
+
+/// Keeps the main window above other windows, or not.
+#[tauri::command]
+pub async fn set_always_on_top<R: Runtime>(app: AppHandle<R>, on: bool) -> Result<(), String> {
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "no main window".to_string())?;
+    window.set_always_on_top(on).map_err(message)
 }
 
 #[tauri::command]
@@ -679,6 +689,21 @@ mod tests {
         }
     }
 
+    #[test]
+    fn unstarted_summary_reports_the_base_folder_and_creates_none() {
+        let root = tempfile::tempdir().unwrap();
+        let out = root.path().join("shots");
+        let settings = Settings {
+            subfolder: true,
+            ..settings(&out)
+        };
+        let summary = unstarted_summary(2, &settings);
+        assert!(summary.aborted);
+        assert_eq!(summary.total, 2);
+        assert_eq!(summary.out, out);
+        assert!(!out.exists(), "no folder is created");
+    }
+
     #[tokio::test]
     async fn run_shoot_rejects_second_run() {
         let root = tempfile::tempdir().unwrap();
@@ -694,6 +719,7 @@ mod tests {
             app.state(),
             vec!["https://a.test/".into()],
             settings(&root.path().join("out")),
+            None,
         )
         .await;
         assert_eq!(second, Err("busy".to_string()));
@@ -708,7 +734,7 @@ mod tests {
             dpr: 0.0,
             ..settings(root.path())
         };
-        let e = run_shoot(app.handle().clone(), app.state(), vec![], bad)
+        let e = run_shoot(app.handle().clone(), app.state(), vec![], bad, None)
             .await
             .unwrap_err();
         assert!(e.contains("pixel ratio"), "{e}");
@@ -717,6 +743,7 @@ mod tests {
             app.state(),
             vec!["https://exa mple.test/".into()],
             settings(root.path()),
+            None,
         )
         .await
         .unwrap_err();
@@ -726,6 +753,7 @@ mod tests {
             app.state(),
             vec!["  ".into()],
             settings(root.path()),
+            None,
         )
         .await
         .unwrap_err();
@@ -836,6 +864,7 @@ mod tests {
                 out: "shots".into(),
                 ..settings(root.path())
             },
+            None,
         )
         .await
         .unwrap_err();
@@ -1231,6 +1260,7 @@ mod tests {
             app.state(),
             vec!["https://a.test/".into()],
             settings(&root.join("out")),
+            None,
         )
         .await
         .unwrap_err();
@@ -1388,6 +1418,7 @@ mod tests {
                 handle.state(),
                 vec!["https://a.test/".into(), "https://b.test/".into()],
                 settings(&out),
+                None,
             )
             .await
         });
@@ -1544,7 +1575,14 @@ mod tests {
         let handle = app.handle().clone();
         let out = root.path().join("out");
         let run = tokio::spawn(async move {
-            run_shoot(handle.clone(), handle.state(), vec![site], settings(&out)).await
+            run_shoot(
+                handle.clone(),
+                handle.state(),
+                vec![site],
+                settings(&out),
+                None,
+            )
+            .await
         });
         tokio::time::timeout(Duration::from_secs(30), shot_rx.recv())
             .await
@@ -1631,7 +1669,14 @@ mod tests {
         let handle = app.handle().clone();
         let out = root.path().join("out");
         let _run = tokio::spawn(async move {
-            run_shoot(handle.clone(), handle.state(), vec![site], settings(&out)).await
+            run_shoot(
+                handle.clone(),
+                handle.state(),
+                vec![site],
+                settings(&out),
+                None,
+            )
+            .await
         });
         tokio::time::timeout(Duration::from_secs(30), shot_rx.recv())
             .await

@@ -57,16 +57,16 @@ describe('validateRun', () => {
     const run = await create()
     const settings = testSettings()
 
-    await run.start([], settings)
+    await run.start([], settings, null)
     expect(run.message.value).toEqual({ key: 'noUrl' })
 
-    await run.start(['https://ok.test/', 'not a url'], settings)
+    await run.start(['https://ok.test/', 'not a url'], settings, null)
     expect(run.message.value).toEqual({ key: 'invalidUrl', params: { url: 'not a url' } })
 
-    await run.start(URLS, testSettings({ sizes: [] }))
+    await run.start(URLS, testSettings({ sizes: [] }), null)
     expect(run.message.value).toEqual({ key: 'noSize' })
 
-    await run.start(URLS, testSettings({ themes: [] }))
+    await run.start(URLS, testSettings({ themes: [] }), null)
     expect(run.message.value).toEqual({ key: 'noTheme' })
 
     expect(api.runShoot).not.toHaveBeenCalled()
@@ -74,9 +74,12 @@ describe('validateRun', () => {
 
     // Valid input clears the message and runs.
     vi.mocked(api.runShoot).mockResolvedValue(summary())
-    await run.start(URLS, settings)
+    await run.start(URLS, settings, 'Shop')
     expect(run.message.value).toBeNull()
-    expect(api.runShoot).toHaveBeenCalledWith(URLS, settings)
+    expect(api.runShoot).toHaveBeenCalledWith(URLS, settings, 'Shop')
+
+    await run.start(URLS, settings, null)
+    expect(api.runShoot).toHaveBeenLastCalledWith(URLS, settings, null)
   })
 
   it('checks URLs as the core reads them: the scheme is optional', () => {
@@ -105,7 +108,7 @@ describe('useRun', () => {
   it('events drive progress and rows', async () => {
     const run = await create()
     const pending = pendingRun()
-    const started = run.start(URLS, testSettings())
+    const started = run.start(URLS, testSettings(), null)
     expect(run.state.value).toBe('running')
 
     emit({ type: 'start', total: 4, out: '/pics/Shotix' })
@@ -145,7 +148,7 @@ describe('useRun', () => {
   it('caps the rows: the last ok rows and every problem', async () => {
     const run = await create()
     pendingRun()
-    void run.start(URLS, testSettings())
+    void run.start(URLS, testSettings(), null)
     const total = 2003
     let done = 0
     for (let i = 0; i < 2000; i++) {
@@ -173,7 +176,7 @@ describe('useRun', () => {
     const run = await create()
     const pending = pendingRun()
     vi.mocked(api.cancelShoot).mockResolvedValue()
-    const started = run.start(URLS, testSettings())
+    const started = run.start(URLS, testSettings(), null)
     await run.cancel()
     expect(api.cancelShoot).toHaveBeenCalledTimes(1)
 
@@ -188,12 +191,12 @@ describe('useRun', () => {
   it('a failed run reports its error, busy in words', async () => {
     const run = await create()
     vi.mocked(api.runShoot).mockRejectedValue('busy')
-    await run.start(URLS, testSettings())
+    await run.start(URLS, testSettings(), null)
     expect(run.message.value).toEqual({ key: 'busy' })
     expect(run.state.value).toBe('idle')
 
     vi.mocked(api.runShoot).mockRejectedValue('cannot create the output folder')
-    await run.start(URLS, testSettings())
+    await run.start(URLS, testSettings(), null)
     expect(run.message.value).toEqual({
       key: 'runFailed',
       params: { error: 'cannot create the output folder' },
@@ -253,7 +256,7 @@ describe('useRun', () => {
   it('a download during a run shows until the run starts', async () => {
     const run = await create()
     pendingRun()
-    void run.start(URLS, testSettings())
+    void run.start(URLS, testSettings(), null)
     emit({ type: 'browser-download', received: 1_000_000, total: null })
     frame()
     expect(run.download.value).toEqual({ received: 1_000_000, total: null })
@@ -276,7 +279,7 @@ describe('useRun', () => {
   it('a run that fails after some shots keeps its rows', async () => {
     const run = await create()
     const pending = pendingRun()
-    const started = run.start(URLS, testSettings())
+    const started = run.start(URLS, testSettings(), null)
     emit({ type: 'ok', ...shot(1) })
     pending.fail('cannot start browser: crashed')
     await started
@@ -292,7 +295,7 @@ describe('useRun', () => {
   it('a set-up after a run returns to the result', async () => {
     const run = await create()
     vi.mocked(api.runShoot).mockResolvedValue(summary())
-    await run.start(URLS, testSettings())
+    await run.start(URLS, testSettings(), null)
     vi.mocked(api.ensureBrowser).mockResolvedValue('/data/browser/chrome')
     await run.setup()
     expect(run.state.value).toBe('done')

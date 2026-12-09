@@ -203,14 +203,14 @@ export function useRun() {
   }
 
   /** Checks the input, then runs; resolves when the run has ended. */
-  async function start(urls: string[], settings: Settings): Promise<void> {
+  async function start(urls: string[], settings: Settings, name: string | null): Promise<void> {
     if (state.value === 'running' || state.value === 'setup') return
     message.value = validateRun(urls, settings)
     if (message.value) return
     reset()
     state.value = 'running'
     try {
-      const result = await api.runShoot(urls, settings)
+      const result = await api.runShoot(urls, settings, name)
       if (state.value === 'running') finish(result)
     } catch (e) {
       const error = String(e)

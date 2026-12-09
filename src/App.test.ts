@@ -32,6 +32,7 @@ beforeEach(() => {
   vi.mocked(api.checkUpdate).mockResolvedValue(null)
   vi.mocked(api.appVersion).mockResolvedValue('1.2.1')
   vi.mocked(api.setMenuLabels).mockResolvedValue()
+  vi.mocked(api.setAlwaysOnTop).mockResolvedValue()
   vi.mocked(api.platform).mockResolvedValue('macos')
   localStorage.clear()
   useLibrary().lib.value = null
@@ -343,8 +344,31 @@ describe('App', () => {
     expect(api.runShoot).toHaveBeenCalledWith(
       ['https://example.com/', 'https://example.com/about/'],
       testSettings(),
+      'Relaunch',
     )
     expect(wrapper.get('[data-testid="run-status"]').text()).toBe('4 of 4 images done')
+  })
+
+  it('runs without a name when no collection is loaded', async () => {
+    vi.mocked(api.runShoot).mockResolvedValue(testSummary())
+    const library = testLibrary()
+    library.working.collectionId = null
+    const wrapper = await mountApp({ library })
+    await wrapper.get('[data-testid="run"]').trigger('click')
+    await flushPromises()
+    expect(api.runShoot).toHaveBeenCalledWith(expect.any(Array), testSettings(), null)
+  })
+
+  it('keeps the window on top as the library says', async () => {
+    vi.mocked(api.setAlwaysOnTop).mockResolvedValue()
+    const library = testLibrary()
+    library.alwaysOnTop = true
+    const wrapper = await mountApp({ library })
+    expect(api.setAlwaysOnTop).toHaveBeenCalledWith(true)
+    await wrapper.get('[data-testid="advanced-toggle"]').trigger('click')
+    await wrapper.get('[data-testid="always-on-top"]').trigger('click')
+    await flushPromises()
+    expect(api.setAlwaysOnTop).toHaveBeenLastCalledWith(false)
   })
 
   it('keyboard shortcut starts run', async () => {

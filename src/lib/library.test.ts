@@ -41,6 +41,7 @@ function settings(over: Partial<Settings> = {}): Settings {
     wait: 0,
     timeout: 60000,
     out: '/pics/Shotix',
+    subfolder: false,
     ...over,
   }
 }
@@ -77,6 +78,7 @@ function library(): Library {
     },
     language: null,
     updateCheck: true,
+    alwaysOnTop: false,
     dismissedUpdate: null,
     browser: { mode: 'builtin' },
   }

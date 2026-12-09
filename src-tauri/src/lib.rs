@@ -124,6 +124,7 @@ pub fn run() {
             commands::run_shoot,
             commands::cancel_shoot,
             commands::fit_window,
+            commands::set_always_on_top,
             commands::reveal,
             commands::open_folder,
             commands::pick_folder,

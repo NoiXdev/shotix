@@ -53,7 +53,7 @@ async function mountPanel(disabled = false) {
 async function startRun(run: Run) {
   let finish!: (s: Summary) => void
   vi.mocked(api.runShoot).mockReturnValue(new Promise((r) => (finish = r)))
-  const started = run.start(['https://example.com/'], testSettings())
+  const started = run.start(['https://example.com/'], testSettings(), null)
   await nextTick()
   return async (s: Summary) => {
     finish(s)
@@ -196,7 +196,7 @@ describe('RunPanel', () => {
 
   it('shows why a run did not start', async () => {
     const { wrapper, run } = await mountPanel()
-    await run.start(['not a url'], testSettings())
+    await run.start(['not a url'], testSettings(), null)
     await nextTick()
     expect(wrapper.get('[role="alert"]').text()).toBe('Not a valid URL: not a url')
   })
@@ -265,7 +265,7 @@ describe('RunPanel', () => {
     const { wrapper, run } = await mountPanel()
     let fail!: (e: unknown) => void
     vi.mocked(api.runShoot).mockReturnValue(new Promise((_, reject) => (fail = reject)))
-    const started = run.start(['https://example.com/'], testSettings())
+    const started = run.start(['https://example.com/'], testSettings(), null)
     emit({ type: 'start', total: 4, out: '/pics/Shotix' })
     emit({ type: 'ok', ...shot(1) })
     fail('cannot start browser /opt/chrome: crashed')
@@ -318,11 +318,11 @@ describe('RunPanel', () => {
     const { wrapper, run } = await mountPanel()
     let fail!: (e: unknown) => void
     vi.mocked(api.runShoot).mockReturnValue(new Promise((_, reject) => (fail = reject)))
-    const started = run.start(['https://example.com/'], testSettings())
+    const started = run.start(['https://example.com/'], testSettings(), null)
     emit({ type: 'ok', ...shot(1) })
     fail('crashed')
     await started
-    await run.start(['not a url'], testSettings())
+    await run.start(['not a url'], testSettings(), null)
     await nextTick()
     expect(wrapper.get('[data-testid="run-status"]').text()).toBe('Not a valid URL: not a url')
     expect(wrapper.text().match(/Not a valid URL/g)).toHaveLength(1)

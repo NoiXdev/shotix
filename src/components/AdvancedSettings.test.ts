@@ -26,6 +26,47 @@ async function mountOpen() {
 }
 
 describe('AdvancedSettings', () => {
+  it('subfolder switch edits the setting and hints at the folder name', async () => {
+    const lib = useTestLibrary()
+    lib.working.settings.subfolder = false
+    const wrapper = await mountOpen()
+    expect(wrapper.find('[data-testid="subfolder-hint"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="subfolder"]').trigger('click')
+    expect(lib.working.settings.subfolder).toBe(true)
+    // The loaded collection (Relaunch) leads the example.
+    expect(wrapper.get('[data-testid="subfolder-hint"]').text()).toMatch(
+      /^For example “Relaunch \d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}”$/,
+    )
+
+    lib.working.collectionId = null
+    await nextTick()
+    expect(wrapper.get('[data-testid="subfolder-hint"]').text()).toMatch(
+      /^For example “\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}”$/,
+    )
+  })
+
+  it('subfolder switch sits right under the output folder', async () => {
+    useTestLibrary()
+    const wrapper = await mountOpen()
+    const html = wrapper.html()
+    expect(html.indexOf('id="out"')).toBeLessThan(html.indexOf('data-testid="subfolder"'))
+    expect(html.indexOf('data-testid="subfolder"')).toBeLessThan(
+      html.indexOf('data-testid="update-check"'),
+    )
+  })
+
+  it('always-on-top switch edits the library next to the update check', async () => {
+    const lib = useTestLibrary()
+    const wrapper = await mountOpen()
+    await wrapper.get('[data-testid="always-on-top"]').trigger('click')
+    expect(lib.alwaysOnTop).toBe(true)
+    const html = wrapper.html()
+    expect(html.indexOf('data-testid="update-check"')).toBeLessThan(
+      html.indexOf('data-testid="always-on-top"'),
+    )
+  })
+
   it('AdvancedSettings collapsed by default', async () => {
     useTestLibrary()
     const wrapper = mountI18n(AdvancedSettings)

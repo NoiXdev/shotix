@@ -94,7 +94,9 @@ const runDisabled = computed(
 
 function startRun() {
   if (runDisabled.value || !lib.value) return
-  void run.start(urlList(lib.value.working.urls), lib.value.working.settings)
+  const { working, collections } = lib.value
+  const name = collections.find((c) => c.id === working.collectionId)?.name ?? null
+  void run.start(urlList(working.urls), working.settings, name)
 }
 
 /** The browser set-up box: on first launch, after a failure, or downloading for a run. */
@@ -155,6 +157,15 @@ function fit() {
 const CLOSE_SAVE_LIMIT_MS = 3000
 const stopCloseHandler = api.onCloseRequested(() =>
   Promise.race([flush(), new Promise<void>((r) => setTimeout(r, CLOSE_SAVE_LIMIT_MS))]),
+)
+
+// The window stays on top as the library says: once loaded, and on a change.
+watch(
+  () => lib.value?.alwaysOnTop,
+  (on) => {
+    if (on !== undefined) api.setAlwaysOnTop(on).catch(() => {})
+  },
+  { immediate: true },
 )
 
 let unmounted = false

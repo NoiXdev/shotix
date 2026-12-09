@@ -22,6 +22,7 @@ export function testSettings(over: Partial<Settings> = {}): Settings {
     wait: 0,
     timeout: 60000,
     out: '/pics/Shotix',
+    subfolder: false,
     ...over,
   }
 }
@@ -57,6 +58,7 @@ export function testLibrary(): Library {
     },
     language: null,
     updateCheck: true,
+    alwaysOnTop: false,
     dismissedUpdate: null,
     browser: { mode: 'builtin' },
   }

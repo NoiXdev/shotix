@@ -54,9 +54,22 @@ export function detectBrowsers(): Promise<string[]> {
   return invoke('detect_browsers')
 }
 
-/** Captures `urls` with `settings`; progress arrives through `onEngineEvent`. */
-export function runShoot(urls: string[], settings: Settings): Promise<Summary> {
-  return invoke('run_shoot', { urls, settings })
+/**
+ * Captures `urls` with `settings`; `name` (a collection's) leads the run
+ * folder's name when `settings.subfolder` is on.
+ * Progress arrives through `onEngineEvent`.
+ */
+export function runShoot(
+  urls: string[],
+  settings: Settings,
+  name: string | null,
+): Promise<Summary> {
+  return invoke('run_shoot', { urls, settings, name })
+}
+
+/** Keeps the main window above other windows, or not. */
+export function setAlwaysOnTop(on: boolean): Promise<void> {
+  return invoke('set_always_on_top', { on })
 }
 
 export function cancelShoot(): Promise<void> {

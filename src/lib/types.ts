@@ -25,6 +25,8 @@ export interface Settings {
   /** Milliseconds. */
   timeout: number
   out: string
+  /** Whether a run saves into a folder of its own inside `out`. */
+  subfolder: boolean
 }
 
 /** `library::Preset`. */
@@ -67,6 +69,7 @@ export interface Library {
   working: Working
   language: string | null
   updateCheck: boolean
+  alwaysOnTop: boolean
   dismissedUpdate: string | null
   browser: BrowserChoice
 }

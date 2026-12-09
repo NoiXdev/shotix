@@ -26,6 +26,7 @@ import {
   splitHide,
 } from '../lib/library'
 import { pathStyle } from '../lib/platform'
+import { subfolderExample } from '../lib/subfolder'
 import { useLibrary } from '../lib/useLibrary'
 import BrowserSetting from './BrowserSetting.vue'
 import SaveDialog from './SaveDialog.vue'
@@ -40,6 +41,11 @@ const { t } = useI18n()
 
 const library = computed(() => lib.value!)
 const settings = computed(() => library.value.working.settings)
+const subfolderHint = computed(() => {
+  const id = library.value.working.collectionId
+  const name = library.value.collections.find((c) => c.id === id)?.name ?? null
+  return t('subfolderHint', { example: subfolderExample(name, new Date()) })
+})
 
 // Collapsed by default; the open state outlives the window.
 const OPEN_KEY = 'shotix.advanced-open'
@@ -358,9 +364,26 @@ async function pickOut() {
         </p>
         <p v-if="outPickError" role="alert" class="text-xs text-destructive">{{ outPickError }}</p>
       </div>
+      <div class="flex flex-col gap-1">
+        <label class="flex items-center gap-2.5 text-muted-foreground">
+          <Switch v-model="settings.subfolder" size="sm" data-testid="subfolder" />
+          {{ t('subfolder') }}
+        </label>
+        <p
+          v-if="settings.subfolder"
+          data-testid="subfolder-hint"
+          class="text-xs text-muted-foreground"
+        >
+          {{ subfolderHint }}
+        </p>
+      </div>
       <label class="flex items-center gap-2.5 text-muted-foreground">
         <Switch v-model="library.updateCheck" size="sm" data-testid="update-check" />
         {{ t('checkUpdates') }}
+      </label>
+      <label class="flex items-center gap-2.5 text-muted-foreground">
+        <Switch v-model="library.alwaysOnTop" size="sm" data-testid="always-on-top" />
+        {{ t('alwaysOnTop') }}
       </label>
     </div>
     <!-- Always mounted, so its check of an own browser also runs while collapsed. -->
