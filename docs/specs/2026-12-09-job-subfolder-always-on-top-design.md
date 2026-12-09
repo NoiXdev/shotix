@@ -13,17 +13,22 @@ Addendum to `2026-12-08-shotix-design.md`. Approved by the user on 2026-12-09.
 ## Goals
 
 - **Job subfolder** — a screenshot setting `subfolder` (bool):
-  - On: each run writes to `<out>/<name>`, created when the run starts.
+  - On: each run writes to `<out>/<name>`, created when the run starts, that
+    is once the browser runs.
   - `<name>` is `<collection name> YYYY-MM-DD HH-MM-SS` (local time) when the
     run belongs to a collection, else `YYYY-MM-DD HH-MM-SS`.
   - The collection name is made safe for file systems: control characters and
-    `/ \ : * ? " < > |` become `-`, surrounding whitespace is trimmed, leading
-    dots and trailing dots and spaces are dropped, at most 80 characters. A
-    name that ends up empty counts as no name.
+    `/ \ : * ? " < > |` become `-`, leading dots and whitespace and trailing
+    dots and whitespace are dropped, at most 80 characters (code points). A
+    Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`,
+    `LPT1`–`LPT9`, before the first dot, any case) gets a leading `_`. A name
+    that ends up empty counts as no name. The app's hint shows the name the
+    same way.
   - If the folder exists already, ` (2)`, ` (3)`, … is appended.
   - The run's `Event::Start` / `Summary` report the job folder, so "Open
-    folder" opens it. A run aborted before it starts creates no folder and
-    reports the base folder.
+    folder" opens it. A run cancelled or failed before it starts (browser
+    not started) creates no folder; its `End` reports the base folder and it
+    sends no `Start`.
   - Defaults: on for the app (`Settings::gui_default`), off for the CLI and
     for any settings that lack the field (`Settings::default`, serde default).
   - Saved like every other screenshot setting: in presets, collections,

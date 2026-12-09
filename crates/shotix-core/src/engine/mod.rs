@@ -65,6 +65,11 @@ const ABORT_CLOSE_TIMEOUT: Duration = Duration::from_secs(1);
 /// Returns `Err` (after an `Event::Fatal`) only when the output folder cannot be
 /// created or the browser does not start.
 ///
+/// `Event::Start` follows once the browser runs and names the folder the shots
+/// go to: with `subfolder`, a job folder created only then. A run cancelled
+/// before it starts ends with `Event::End` alone, naming the base folder, and
+/// creates no job folder.
+///
 /// Cancelling is a hard abort: the shot in progress is stopped wherever it is
 /// and its page closed. It counts neither as done nor as failed. The run then
 /// ends with `Event::End` whose summary has `aborted: true`.
@@ -99,33 +104,19 @@ pub async fn shoot_recorded(
     };
 
     let viewports = settings.viewports().map_err(|e| fatal(e.into()))?;
-    let mut out = create_out_dir(&settings.out).await.map_err(fatal)?;
-    if settings.subfolder {
-        let dir = jobdir::dir_name(name.as_deref(), chrono::Local::now().naive_local());
-        out = jobdir::create_unique(&out, &dir)
-            .await
-            .map_err(|source| EngineError::OutDir {
-                path: out.clone(),
-                source,
-            })
-            .map_err(fatal)?;
-    }
+    let base = create_out_dir(&settings.out).await.map_err(fatal)?;
     let total = urls.len() * viewports.len() * settings.themes.len();
-    on_event(Event::Start {
-        total,
-        out: out.clone(),
-    });
     let mut summary = Summary {
         total,
         done: 0,
         failed: 0,
-        out,
+        out: base,
         aborted: false,
     };
 
     let navigation_timeout = navigation_timeout(settings.timeout);
-    if total > 0
-        && let Some(session) = Session::launch_unless_cancelled(
+    let session = if total > 0 {
+        Session::launch_unless_cancelled(
             browser,
             command_timeout(navigation_timeout),
             processes,
@@ -138,7 +129,37 @@ pub async fn shoot_recorded(
                 message,
             })
         })?
-    {
+    } else {
+        None
+    };
+    // The run starts only now: one cancelled or failed before leaves no job
+    // folder behind and reports the base folder.
+    if cancel.is_cancelled() {
+        if let Some(session) = session {
+            session.close(ABORT_CLOSE_TIMEOUT).await;
+        }
+        summary.aborted = true;
+        on_event(Event::End(summary.clone()));
+        return Ok(summary);
+    }
+    if settings.subfolder {
+        let dir = jobdir::dir_name(name.as_deref(), chrono::Local::now().naive_local());
+        match jobdir::create_unique(&summary.out, &dir).await {
+            Ok(dir) => summary.out = dir,
+            Err((path, source)) => {
+                if let Some(session) = session {
+                    session.close(CLOSE_TIMEOUT).await;
+                }
+                return Err(fatal(EngineError::OutDir { path, source }));
+            }
+        }
+    }
+    on_event(Event::Start {
+        total,
+        out: summary.out.clone(),
+    });
+
+    if let Some(session) = session {
         let cookies = cookie_params(&settings.cookies, &urls);
         let hide_rules = hide_rules(&settings.hide);
         let mut namer = FileNamer::default();
@@ -547,6 +568,116 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(summary.out, base);
+    }
+
+    /// Every event of a `shoot` and its result.
+    async fn shoot_events(
+        job: Job,
+        browser: &Path,
+        cancel: CancellationToken,
+    ) -> (Vec<Event>, Result<Summary, EngineError>) {
+        let events = std::sync::Mutex::new(Vec::new());
+        let result = shoot(job, browser, |e| events.lock().unwrap().push(e), cancel).await;
+        (events.into_inner().unwrap(), result)
+    }
+
+    fn subfolder_job(out: &Path, urls: &[&str]) -> Job {
+        Job {
+            urls: urls.iter().map(|u| Url::parse(u).unwrap()).collect(),
+            settings: Settings {
+                out: out.to_path_buf(),
+                subfolder: true,
+                ..Settings::default()
+            },
+            name: Some("Shop".into()),
+        }
+    }
+
+    fn entries(dir: &Path) -> Vec<PathBuf> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_run_cancelled_before_it_starts_leaves_no_job_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let out = tmp.path().join("out");
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        let (events, result) = shoot_events(
+            subfolder_job(&out, &["https://a.test/"]),
+            Path::new("/nonexistent/shotix-test-browser"),
+            cancel,
+        )
+        .await;
+        let summary = result.unwrap();
+        assert!(summary.aborted);
+        assert_eq!(summary.out, std::path::absolute(&out).unwrap());
+        assert_eq!(events, [Event::End(summary)]);
+        assert_eq!(entries(&out), Vec::<PathBuf>::new());
+    }
+
+    #[tokio::test]
+    async fn a_browser_that_does_not_start_leaves_no_job_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let out = tmp.path().join("out");
+        let (events, result) = shoot_events(
+            subfolder_job(&out, &["https://a.test/"]),
+            Path::new("/nonexistent/shotix-test-browser"),
+            CancellationToken::new(),
+        )
+        .await;
+        assert!(
+            matches!(result, Err(EngineError::Browser { .. })),
+            "{result:?}"
+        );
+        assert!(
+            matches!(events.as_slice(), [Event::Fatal { .. }]),
+            "{events:#?}"
+        );
+        assert_eq!(entries(&out), Vec::<PathBuf>::new());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_job_folder_that_cannot_be_created_is_named() {
+        use std::os::unix::fs::PermissionsExt;
+        // SAFETY: `geteuid` only reads the process's user id.
+        if unsafe { libc::geteuid() } == 0 {
+            eprintln!("skipped: root may write to any folder (running as root)");
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let out = tmp.path().join("out");
+        std::fs::create_dir(&out).unwrap();
+        std::fs::set_permissions(&out, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let (events, result) = shoot_events(
+            subfolder_job(&out, &[]),
+            Path::new("chrome"),
+            CancellationToken::new(),
+        )
+        .await;
+        std::fs::set_permissions(&out, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let Err(EngineError::OutDir { path, .. }) = result else {
+            panic!("{result:?}");
+        };
+        assert_eq!(
+            path.parent(),
+            Some(std::path::absolute(&out).unwrap().as_path())
+        );
+        assert!(
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("Shop 20"),
+            "{path:?}"
+        );
+        assert!(
+            matches!(events.as_slice(), [Event::Fatal { .. }]),
+            "{events:#?}"
+        );
     }
 
     #[test]
