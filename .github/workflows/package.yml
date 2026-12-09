@@ -46,7 +46,7 @@ jobs:
           cache: npm
 
       - name: Install the Rust toolchain from rust-toolchain.toml
-        run: rustup toolchain install --profile minimal
+        run: rustup toolchain install
 
       - name: Add both macOS targets
         # The universal build compiles the app and the sidecar once per

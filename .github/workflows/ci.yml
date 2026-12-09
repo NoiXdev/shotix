@@ -46,7 +46,10 @@ jobs:
           persist-credentials: false
 
       - name: Install the Rust toolchain from rust-toolchain.toml
-        run: rustup toolchain install --profile minimal --component rustfmt,clippy,llvm-tools-preview
+        run: rustup toolchain install
+      - name: Add the coverage tooling
+        # Not in rust-toolchain.toml: only this job measures coverage.
+        run: rustup component add llvm-tools-preview
 
       - name: Versions agree
         # package.json, every crate, Cargo.lock and tauri.conf.json carry the
@@ -111,7 +114,7 @@ jobs:
           persist-credentials: false
 
       - name: Install the Rust toolchain from rust-toolchain.toml
-        run: rustup toolchain install --profile minimal
+        run: rustup toolchain install
 
       - name: Install the test browser's libraries
         # What chrome-headless-shell links against (its ELF NEEDED entries).
@@ -160,6 +163,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        env:
+          # The action runs in its own container, which would otherwise try to
+          # honour the 1.99 pin in rust-toolchain.toml and find it not installed.
+          RUSTUP_TOOLCHAIN: stable
         with:
           command: check
           command-arguments: licenses advisories bans sources
@@ -171,7 +178,7 @@ jobs:
       - run: npm run licenses:npm
       - name: Install the Rust toolchain from rust-toolchain.toml
         # notices:check reads the crate graph through `cargo metadata`.
-        run: rustup toolchain install --profile minimal
+        run: rustup toolchain install
       - name: Fetch crate sources for every target
         # The licence texts are read from the crate sources, including Windows/Linux-only crates.
         run: cargo fetch --locked
@@ -216,7 +223,7 @@ jobs:
           node-version: '24'
           cache: npm
       - name: Install the Rust toolchain from rust-toolchain.toml
-        run: rustup toolchain install --profile minimal --component clippy
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: npm ci
       # Builds the command line tool as the app's sidecar first

@@ -101,7 +101,7 @@ jobs:
           persist-credentials: false
 
       - name: Install the Rust toolchain from rust-toolchain.toml
-        run: rustup toolchain install --profile minimal --target ${{ matrix.target }}
+        run: rustup toolchain install --target ${{ matrix.target }}
 
       - run: cargo build -p shotix-cli --release --target ${{ matrix.target }}
 
