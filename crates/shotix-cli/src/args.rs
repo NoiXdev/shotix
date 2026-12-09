@@ -93,6 +93,12 @@ pub struct Args {
     /// No touch/mobile emulation, even if the preset turns it on.
     #[arg(long)]
     pub no_mobile: bool,
+    /// Write each run to a subfolder named after the collection and the time.
+    #[arg(long, conflicts_with = "no_subfolder")]
+    pub subfolder: bool,
+    /// No subfolder, even if the preset or collection turns it on.
+    #[arg(long)]
+    pub no_subfolder: bool,
     /// Hide extra elements by CSS selector (repeatable); replaces the preset's
     /// selectors.
     #[arg(long, value_name = "SEL")]
@@ -188,6 +194,7 @@ impl Args {
     ) -> Result<Job, CliError> {
         let mut settings = Settings::default();
         let mut collection: Vec<Url> = Vec::new();
+        let mut job_name: Option<String> = None;
 
         let mut preset_settings: Option<Settings> = None;
         let mut collection_settings: Option<Settings> = None;
@@ -215,7 +222,15 @@ impl Args {
             let path = Path::new(value);
             let (urls, s) = if path.is_file() {
                 match exchange(path)? {
-                    ExchangeBody::Collection { urls, settings, .. } => (urls, settings),
+                    ExchangeBody::Collection {
+                        name,
+                        urls,
+                        settings,
+                        ..
+                    } => {
+                        job_name = Some(name);
+                        (urls, settings)
+                    }
                     ExchangeBody::Preset { .. } => {
                         return Err(CliError::Usage(format!(
                             "{value} is a preset file, not a collection"
@@ -227,6 +242,7 @@ impl Args {
                 let c = lib
                     .find_collection_by_name(value)
                     .ok_or_else(|| CliError::Runtime(format!("collection `{value}` not found")))?;
+                job_name = Some(c.name.clone());
                 (c.urls.clone(), lib.effective_settings(c))
             };
             collection = collection_urls(&urls)?;
@@ -258,6 +274,12 @@ impl Args {
         if self.no_mobile {
             settings.mobile = false;
         }
+        if self.subfolder {
+            settings.subfolder = true;
+        }
+        if self.no_subfolder {
+            settings.subfolder = false;
+        }
         if !self.hide.is_empty() {
             settings.hide = self.hide;
         }
@@ -285,7 +307,7 @@ impl Args {
         Ok(Job {
             urls,
             settings,
-            name: None,
+            name: job_name,
         })
     }
 }
@@ -589,6 +611,51 @@ mod tests {
     }
 
     #[test]
+    fn subfolder_flags_and_job_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let job = parse(&["https://a.test/"]).into_job(no_library).unwrap();
+        assert!(!job.settings.subfolder);
+        assert_eq!(job.name, None);
+        let job = parse(&["https://a.test/", "--subfolder"])
+            .into_job(no_library)
+            .unwrap();
+        assert!(job.settings.subfolder);
+
+        let preset = write(
+            dir.path(),
+            "p.json",
+            r#"{"schema":1,"kind":"preset","name":"p","settings":{"subfolder":true}}"#,
+        );
+        let job = parse(&["https://a.test/", "--preset", &preset])
+            .into_job(no_library)
+            .unwrap();
+        assert!(job.settings.subfolder);
+        assert_eq!(job.name, None);
+        let job = parse(&["https://a.test/", "--preset", &preset, "--no-subfolder"])
+            .into_job(no_library)
+            .unwrap();
+        assert!(!job.settings.subfolder);
+        assert!(Args::try_parse_from(["shotix", "--subfolder", "--no-subfolder"]).is_err());
+
+        let lib = library_with(&["https://c.test/x"]);
+        let job = parse(&["--collection", "Site"])
+            .into_job(|| Ok(&lib))
+            .unwrap();
+        assert_eq!(job.name.as_deref(), Some("Site"));
+
+        let file = write(
+            dir.path(),
+            "c.json",
+            r#"{"schema":1,"kind":"collection","name":"From file","urls":["https://c.test/"],"settings":{"subfolder":true},"presetName":null}"#,
+        );
+        let job = parse(&["--collection", &file])
+            .into_job(no_library)
+            .unwrap();
+        assert_eq!(job.name.as_deref(), Some("From file"));
+        assert!(job.settings.subfolder);
+    }
+
+    #[test]
     fn help_says_list_flags_replace_preset_values() {
         use clap::CommandFactory;
         let help = Args::command().render_long_help().to_string();
@@ -602,5 +669,7 @@ mod tests {
             assert!(line.contains("replaces"), "{flag}: {line}");
         }
         assert!(help.contains("--no-mobile"));
+        assert!(help.contains("--subfolder"));
+        assert!(help.contains("--no-subfolder"));
     }
 }
