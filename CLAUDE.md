@@ -29,4 +29,3 @@ Toolchain: Rust 1.99 (`rust-toolchain.toml`), Node 24.
 - **One version everywhere**: each crate states its own `version` (the shared
   release workflow bumps only `[package]` versions), equal to `package.json`.
 - Code, comments, commits and docs in English; conventional commits.
-- Local only until asked: no pushes, no repository creation.

@@ -48,7 +48,7 @@ Everything here must be settled before Shotix goes public.
    `THIRD-PARTY-LICENSES.txt`. Before shipping the AppImage, either add a list
    of the bundled libraries with the LGPL-2.1 and LGPL-3.0 texts, or drop the
    AppImage from the Linux bundle targets.
-4. [ ] **Remove the "local only" note.** At publication, delete the line
+4. [x] **Remove the "local only" note.** At publication, delete the line
    *Local only until asked: no pushes, no repository creation.* from
    `CLAUDE.md`.
 
