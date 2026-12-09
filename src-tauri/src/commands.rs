@@ -663,6 +663,8 @@ pub async fn check_update(state: State<'_, AppState>) -> Result<Option<Release>,
 mod tests {
     use super::*;
     use crate::state::AppPaths;
+    // Only the unix-only tests need these.
+    #[cfg(unix)]
     use shotix_core::browser::{CHROME_VERSION, Platform};
     use shotix_core::library::BrowserChoice;
     use shotix_core::settings::Theme;
