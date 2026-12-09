@@ -371,6 +371,21 @@ describe('App', () => {
     expect(api.setAlwaysOnTop).toHaveBeenLastCalledWith(false)
   })
 
+  it('leaves the window as it is until the library has loaded', async () => {
+    let loaded!: (result: LoadResult) => void
+    vi.mocked(api.loadLibrary).mockReturnValue(new Promise((r) => (loaded = r)))
+    mountI18n(App)
+    await flushPromises()
+    expect(api.setAlwaysOnTop).not.toHaveBeenCalled()
+
+    const library = testLibrary()
+    library.alwaysOnTop = true
+    loaded({ library, outcome: 'loaded' })
+    await flushPromises()
+    expect(api.setAlwaysOnTop).toHaveBeenCalledTimes(1)
+    expect(api.setAlwaysOnTop).toHaveBeenCalledWith(true)
+  })
+
   it('keyboard shortcut starts run', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (X11; Linux x86_64)')
     vi.mocked(api.runShoot).mockResolvedValue(testSummary())

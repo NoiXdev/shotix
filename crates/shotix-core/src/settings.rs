@@ -161,15 +161,15 @@ pub fn parse_cookie_list(s: &str) -> Result<Vec<Cookie>, SettingsError> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn subfolder_defaults() {
-        let s: super::Settings = serde_json::from_str("{}").unwrap();
+        let s: Settings = serde_json::from_str("{}").unwrap();
         assert!(!s.subfolder);
-        assert!(!super::Settings::default().subfolder);
-        assert!(super::Settings::gui_default(std::path::Path::new("/p")).subfolder);
+        assert!(!Settings::default().subfolder);
+        assert!(Settings::gui_default(std::path::Path::new("/p")).subfolder);
     }
-
-    use super::*;
 
     #[test]
     fn parse_size_variants() {

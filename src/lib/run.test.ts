@@ -276,6 +276,22 @@ describe('useRun', () => {
     expect(unlisten).toHaveBeenCalledTimes(1)
   })
 
+  it('a run that fails before it starts names no folder', async () => {
+    const run = await create()
+    vi.mocked(api.runShoot).mockResolvedValue(summary({ out: '/pics/Shotix/Shop 1' }))
+    await run.start(URLS, testSettings(), 'Shop')
+    expect(run.out.value).toBe('/pics/Shotix/Shop 1')
+
+    // The engine reports a job folder only once it exists: no `start` here.
+    const pending = pendingRun()
+    const started = run.start(URLS, testSettings(), 'Shop')
+    emit({ type: 'fatal', message: 'cannot start browser: missing' })
+    pending.fail('cannot start browser: missing')
+    await started
+    expect(run.out.value).toBeNull()
+    expect(run.summary.value).toBeNull()
+  })
+
   it('a run that fails after some shots keeps its rows', async () => {
     const run = await create()
     const pending = pendingRun()

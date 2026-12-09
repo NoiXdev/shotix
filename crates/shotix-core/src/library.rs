@@ -278,6 +278,14 @@ impl Library {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::settings::Settings;
+    use std::path::Path;
+
+    fn pics() -> &'static Path {
+        Path::new("/pics")
+    }
+
     #[test]
     fn always_on_top_defaults_off_and_round_trips() {
         let dir = tempfile::tempdir().unwrap();
@@ -291,14 +299,6 @@ mod tests {
         std::fs::write(&path, json).unwrap();
         let (lib, _) = Library::load(&path, pics());
         assert!(lib.always_on_top);
-    }
-
-    use super::*;
-    use crate::settings::Settings;
-    use std::path::Path;
-
-    fn pics() -> &'static Path {
-        Path::new("/pics")
     }
 
     #[test]

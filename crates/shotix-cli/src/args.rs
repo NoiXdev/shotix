@@ -656,6 +656,42 @@ mod tests {
     }
 
     #[test]
+    fn library_collection_keeps_its_subfolder() {
+        let mut lib = library_with(&["https://c.test/x"]);
+        lib.collections[0].preset_id = None;
+        lib.collections[0].settings = Some(Settings {
+            subfolder: true,
+            ..Settings::default()
+        });
+        let job = parse(&["--collection", "Site"])
+            .into_job(|| Ok(&lib))
+            .unwrap();
+        assert!(job.settings.subfolder);
+        let job = parse(&["--collection", "Site", "--no-subfolder"])
+            .into_job(|| Ok(&lib))
+            .unwrap();
+        assert!(!job.settings.subfolder);
+    }
+
+    #[test]
+    fn subfolder_flag_overrides_a_preset_without_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let preset = write(
+            dir.path(),
+            "p.json",
+            r#"{"schema":1,"kind":"preset","name":"p","settings":{"subfolder":false}}"#,
+        );
+        let job = parse(&["https://a.test/", "--preset", &preset])
+            .into_job(no_library)
+            .unwrap();
+        assert!(!job.settings.subfolder);
+        let job = parse(&["https://a.test/", "--preset", &preset, "--subfolder"])
+            .into_job(no_library)
+            .unwrap();
+        assert!(job.settings.subfolder);
+    }
+
+    #[test]
     fn help_says_list_flags_replace_preset_values() {
         use clap::CommandFactory;
         let help = Args::command().render_long_help().to_string();
