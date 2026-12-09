@@ -3832,7 +3832,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "shotix-app"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "dirs 6.0.0",
@@ -3854,7 +3854,7 @@ dependencies = [
 
 [[package]]
 name = "shotix-cli"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "assert_cmd",
  "axum",
@@ -3871,7 +3871,7 @@ dependencies = [
 
 [[package]]
 name = "shotix-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
