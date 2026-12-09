@@ -3,7 +3,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use chrono::NaiveDateTime;
+use jiff::civil::DateTime;
 
 const MAX_NAME_CHARS: usize = 80;
 
@@ -43,8 +43,9 @@ pub fn safe_name(name: &str) -> Option<String> {
 }
 
 /// `<name> YYYY-MM-DD HH-MM-SS`, or the time alone without a usable name.
-pub fn dir_name(name: Option<&str>, at: NaiveDateTime) -> String {
-    let time = at.format("%Y-%m-%d %H-%M-%S").to_string();
+pub fn dir_name(name: Option<&str>, at: DateTime) -> String {
+    let time = jiff::fmt::strtime::format("%Y-%m-%d %H-%M-%S", at)
+        .expect("a civil date-time always formats");
     match name.and_then(safe_name) {
         Some(name) => format!("{name} {time}"),
         None => time,
@@ -73,13 +74,9 @@ pub async fn create_unique(base: &Path, dir_name: &str) -> Result<PathBuf, (Path
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::NaiveDate;
 
-    fn at() -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(2026, 12, 9)
-            .unwrap()
-            .and_hms_opt(14, 32, 5)
-            .unwrap()
+    fn at() -> DateTime {
+        jiff::civil::date(2026, 12, 9).at(14, 32, 5, 0)
     }
 
     #[test]

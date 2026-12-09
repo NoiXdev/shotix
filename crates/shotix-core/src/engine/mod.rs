@@ -143,7 +143,7 @@ pub async fn shoot_recorded(
         return Ok(summary);
     }
     if settings.subfolder {
-        let dir = jobdir::dir_name(name.as_deref(), chrono::Local::now().naive_local());
+        let dir = jobdir::dir_name(name.as_deref(), jiff::ZonedDateTime::now().datetime());
         match jobdir::create_unique(&summary.out, &dir).await {
             Ok(dir) => summary.out = dir,
             Err((path, source)) => {
