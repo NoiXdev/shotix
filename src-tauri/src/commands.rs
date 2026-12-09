@@ -1017,17 +1017,20 @@ mod tests {
     async fn relative_and_empty_output_folders_are_normalised_on_load() {
         let root = tempfile::tempdir().unwrap();
         let path = library_file(root.path());
-        let json = r#"{
+        // A full path on this platform: on Windows, "/abs/out" has no drive
+        // and counts as relative.
+        let abs_out = root.path().join("abs/out");
+        let json = serde_json::json!({
             "schema": 1,
             "presets": [{"id": "p", "name": "P"}],
             "collections": [
                 {"id": "c1", "name": "C1", "settings": {"out": ""}},
-                {"id": "c2", "name": "C2", "settings": {"out": "/abs/out"}},
+                {"id": "c2", "name": "C2", "settings": {"out": abs_out}},
                 {"id": "c3", "name": "C3", "presetId": "p"}
             ],
             "working": {"urls": "", "settings": {"out": "rel/dir"}}
-        }"#;
-        std::fs::write(&path, json).unwrap();
+        });
+        std::fs::write(&path, json.to_string()).unwrap();
         let app = app_with(root.path(), None);
         let lib = load_library(app.state()).await.unwrap().library;
         let default_out = root.path().join("pics/Shotix");
@@ -1038,10 +1041,7 @@ mod tests {
             .iter()
             .map(|c| c.settings.as_ref().map(|s| s.out.clone()))
             .collect();
-        assert_eq!(
-            outs,
-            [Some(default_out), Some(PathBuf::from("/abs/out")), None]
-        );
+        assert_eq!(outs, [Some(default_out), Some(abs_out), None]);
     }
 
     #[tokio::test]
