@@ -34,7 +34,7 @@ semver = "1"
 jiff = "1"
 chromiumoxide = "0.9"
 libc = "0.2"
-base64 = "0.22"
+base64 = "0.23"
 # PNG decoding for capture tests only.
 image = { version = "0.25", default-features = false, features = ["png"] }
 clap = { version = "4", features = ["derive"] }
