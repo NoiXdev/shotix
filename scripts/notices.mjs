@@ -15,10 +15,12 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { renderLicences } from './licence-texts.mjs'
 import { readProductionPackages } from './npm-licenses.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const outFile = join(root, 'THIRD-PARTY-NOTICES.md')
+const licencesFile = join(root, 'THIRD-PARTY-LICENSES.txt')
 const WORKSPACE_CRATES = new Set(['shotix-core', 'shotix-cli', 'shotix-app'])
 const ROOTS = ['shotix-app', 'shotix-cli']
 
@@ -60,6 +62,8 @@ function rustCrates() {
       version: pkg.version,
       license: pkg.license ?? (pkg.license_file ? `see ${pkg.license_file}` : 'unknown'),
       repository: cleanUrl(pkg.repository),
+      dir: dirname(pkg.manifest_path),
+      licenseFile: pkg.license_file ?? undefined,
     }))
 }
 
@@ -72,6 +76,7 @@ async function npmPackages() {
       version: key.slice(at + 1),
       license: [info.licenses ?? 'unknown'].flat().join(' OR '),
       repository: cleanUrl(info.repository),
+      dir: info.path,
     }
   })
 }
@@ -91,34 +96,48 @@ function table(rows) {
 }
 
 export async function render() {
-  return `# Third-party notices
+  const crates = rustCrates()
+  const npm = await npmPackages()
+  const notices = `# Third-party notices
 
 Shotix is MIT licensed. It includes the third-party software listed below. This file is
-generated: run \`npm run notices\` to regenerate it, and do not edit it by hand.
+generated: run \`npm run notices\` to regenerate it, and do not edit it by hand. The full
+licence texts are in THIRD-PARTY-LICENSES.txt.
 
 ## Rust crates
 
-${table(rustCrates())}
+${table(crates)}
 
 ## npm packages
 
-${table(await npmPackages())}
+${table(npm)}
 `
+  return { notices, licences: renderLicences([...crates, ...npm]) }
+}
+
+function stale(file, content) {
+  return (existsSync(file) ? readFileSync(file, 'utf8') : '') !== content
 }
 
 async function main() {
-  const content = await render()
+  const { notices, licences } = await render()
+  const files = [
+    [outFile, 'THIRD-PARTY-NOTICES.md', notices],
+    [licencesFile, 'THIRD-PARTY-LICENSES.txt', licences],
+  ]
   if (process.argv.includes('--check')) {
-    const current = existsSync(outFile) ? readFileSync(outFile, 'utf8') : ''
-    if (current !== content) {
-      console.error('THIRD-PARTY-NOTICES.md is stale — run npm run notices')
+    const staleNames = files.filter(([file, , content]) => stale(file, content)).map(([, name]) => name)
+    if (staleNames.length > 0) {
+      console.error(`${staleNames.join(' and ')} stale: run npm run notices`)
       process.exit(1)
     }
-    console.log('THIRD-PARTY-NOTICES.md is up to date')
+    console.log('THIRD-PARTY-NOTICES.md and THIRD-PARTY-LICENSES.txt are up to date')
     return
   }
-  writeFileSync(outFile, content)
-  console.log('wrote THIRD-PARTY-NOTICES.md')
+  for (const [file, name, content] of files) {
+    writeFileSync(file, content)
+    console.log(`wrote ${name}`)
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main()

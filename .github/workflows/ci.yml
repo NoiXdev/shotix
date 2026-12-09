@@ -172,6 +172,9 @@ jobs:
       - name: Install the Rust toolchain from rust-toolchain.toml
         # notices:check reads the crate graph through `cargo metadata`.
         run: rustup toolchain install --profile minimal
+      - name: Fetch crate sources for every target
+        # The licence texts are read from the crate sources, including Windows/Linux-only crates.
+        run: cargo fetch --locked
       - run: npm run notices:check
 
   commits:

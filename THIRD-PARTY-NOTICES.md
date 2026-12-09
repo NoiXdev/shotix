@@ -1,7 +1,8 @@
 # Third-party notices
 
 Shotix is MIT licensed. It includes the third-party software listed below. This file is
-generated: run `npm run notices` to regenerate it, and do not edit it by hand.
+generated: run `npm run notices` to regenerate it, and do not edit it by hand. The full
+licence texts are in THIRD-PARTY-LICENSES.txt.
 
 ## Rust crates
 
