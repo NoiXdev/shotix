@@ -22,7 +22,7 @@
 - App identity dirs: config `dirs::config_dir()/dev.noix.shotix/`, data `dirs::data_dir()/dev.noix.shotix/`. Tauri's `app_config_dir()` and `app_data_dir()` resolve to the same paths.
 - Update endpoint `https://api.github.com/repos/NoiXdev/shotix/releases/latest`, header `User-Agent: Shotix/<version>`.
 - Browser precedence: `--chrome` > `SHOTIX_CHROME` > library `browser` setting > built-in download.
-- No example-specific value is hard-coded anywhere in `crates/`. The example defaults live only in `examples/example.shotix.json`.
+- No customer-specific value is hard-coded anywhere in `crates/`. Site-specific example values live only in `examples/example.shotix.json`.
 - Licence policy for new dependencies: MIT, Apache-2.0 (incl. WITH LLVM-exception), BSD-2/3-Clause, ISC, Zlib, Unicode-3.0/Unicode-DFS-2016, 0BSD, CC0-1.0, BSL-1.0, MPL-2.0. Never GPL, LGPL, AGPL or SSPL.
 
 ## Review Focus
@@ -54,7 +54,7 @@ crates/shotix-core/
   src/engine/mod.rs                shoot()
   src/engine/page.rs               per-page steps over CDP
   src/engine/network_idle.rs       in-flight request tracker
-  src/engine/assets/hide.css       from shoot.mjs HIDE_CSS minus example selector
+  src/engine/assets/hide.css       from shoot.mjs HIDE_CSS minus the site-specific selector
   src/engine/assets/settle_down.js, settle_wait.js, settle_up.js, pin_scroll.js,
                     freeze_animations.js, theme_storage.js
   tests/fixtures/*.html            fixture site
@@ -372,10 +372,10 @@ The expected `Über` slug follows the JS: `URL.pathname` is percent-encoded (`/%
 - Create: `docs/plans/2026-12-08-parity-report.md`
 
 - [ ] **Step 1:** Measure coverage: `cargo install cargo-llvm-cov` (if missing), then `cargo llvm-cov -p shotix-core --lib --summary-only`. Expected: line coverage ≥ 90 % for `settings`, `urls`, `library`, `exchange`, `update`, `browser` (not `engine`). Add unit tests where it is lower.
-- [ ] **Step 2:** If `local list` shows a running example site (for example `shop`), run both tools on its home page and one subpage:
+- [ ] **Step 2:** If a local test site of a CMS-based website is running (for example `https://shop.example.test/`), run both tools on its home page and one subpage:
   - old: `node ~/_dev/screenshot-app/shoot.mjs <url> --theme light,dark --mobile --out /tmp/old`, run from a scratch copy if the user does not allow running it in place;
   - new: `cargo run -p shotix-cli -- <url> --theme light,dark --mobile --preset examples/example.shotix.json --out /tmp/new`.
 
-  If no example site is running, ask the user for a URL.
+  If no such site is running, ask the user for a URL.
 - [ ] **Step 3:** Compare the pairs: image dimensions equal (±1 px height), and a visual side-by-side check of reveal blocks, banners, sliders and the header state. Record the findings and any differences with their cause in the parity report. Fix any regression in the engine before moving on.
 - [ ] **Step 4:** Stage; commit if approved: `test: parity report against screenshot-app`.

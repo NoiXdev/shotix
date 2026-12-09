@@ -24,18 +24,19 @@ Everything here must be settled before Shotix goes public.
 
 ### Repository and licences
 
-1. [ ] **The customer's name in the public repository.** The spec makes
-   `examples/example.shotix.json` the documented example preset, so it names a
-   customer's site. The customer (example, its CMS and local sites) is also
-   named in the tests that read the example (`crates/shotix-cli/src/args.rs`,
-   `crates/shotix-core/src/exchange.rs`, `crates/shotix-core/src/settings.rs`)
-   and throughout `docs/specs/` (the design spec and the GUI mock under
-   `docs/specs/assets/`) and `docs/plans/` (Plans 1, 3 and 4, the parity
-   report, this checklist). Decide whether a neutral example (say,
-   `example.shotix.json` with placeholder selectors) replaces it, whether
-   the specs and plans are published as they are, reworded, or kept out of
-   the public history, and update the README and CLI docs to match.
-   `git grep -ilw -e example -e CMS -e local` lists what is left.
+1. [x] **The customer's name in the public repository.** Decided and done:
+   the documented example preset is now `examples/example.shotix.json`, a
+   neutral example with placeholder values (cookie `intro_seen=1`, storage
+   key `site-theme`, a hidden back-to-top button). The tests that read it
+   (`crates/shotix-cli/src/args.rs`, `crates/shotix-core/src/exchange.rs`,
+   `crates/shotix-core/src/settings.rs`), `docs/specs/` (the design spec, the
+   GUI mock and its screenshots under `docs/specs/assets/`) and `docs/plans/`
+   (Plans 1, 3 and 4, the parity report, this checklist) were neutralised,
+   and the git history was rewritten with the same replacements, so no
+   customer name remains in the public repository. Check before pushing:
+   `git grep -ilw` for the customer's name and the names of its CMS and its
+   local development tool, over the tree and over `git log --all -p`, finds
+   nothing.
 2. [ ] **Licence texts in the installers.** `THIRD-PARTY-NOTICES.md` is a
    table of name, version and licence; it has no licence texts or copyright
    lines, and only the CLI archives carry it. The DMG, the Windows installer
@@ -236,8 +237,8 @@ Everything here must be settled before Shotix goes public.
    these against what the items above found, and fix all three where they no
    longer match:
    - *Collections and presets*: the sentence about the example preset in
-     the repository's `examples` folder depends on the decision in
-     section 1, step 1 (the example example).
+     the repository's `examples` folder must point to
+     `examples/example.shotix.json` (section 1, step 1).
    - *Options* and *Troubleshooting*: the advice for "No browser could be
      started from this path." with an own browser on Windows depends on how
      section 1, step 10 (`probe_version`) is resolved.

@@ -56,7 +56,7 @@ All of this is verified locally, nothing is pushed.
   - `config.yml`: blank issues on, plus security and project-page links (format as mac-commander).
   - `README.md` (public): logo banner (`brand/logo/shotix-banner.svg`, Task 3), one-paragraph pitch, features, install (Homebrew `brew install --cask noixdev/tap/shotix`, DMG, Windows installer with a SmartScreen note, Linux .deb/.rpm/AppImage), first steps, command-line quick start, links to docs and website, licence.
   - `CONTRIBUTING.md`: stack, layout, prerequisites (Rust 1.99, Node 24), `npm ci`, `npm run tauri dev`, the gates (the list from Task 2), conventional commits, the release process (Actions → Release → bump).
-  - `CLAUDE.md`: a short project guide (commands, invariants: parity with `shoot.mjs`, no example specifics in code, public-text rule, i18n key parity).
+  - `CLAUDE.md`: a short project guide (commands, invariants: parity with `shoot.mjs`, no customer-specific values in code, public-text rule, i18n key parity).
   - `CHANGELOG.md`: a header only; the release workflow fills it.
   - `dependabot.yml`: `cargo` (/), `npm` (/), `github-actions` (/); weekly; grouped minor+patch.
   - `commitlint.config.mjs`: copy from `~/_dev/noix-brix/commitlint.config.mjs`.

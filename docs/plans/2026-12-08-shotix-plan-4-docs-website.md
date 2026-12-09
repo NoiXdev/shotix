@@ -50,7 +50,7 @@ Page contents:
   - Linux .deb/.rpm/AppImage and the separate command-line archive;
   - the first-launch browser setup.
 - **first-screenshots**: URLs, sizes, colour scheme, Run, where the files land and how they are named (`<host>_<page>_<width>_<theme>.png`).
-- **collections-and-presets**: the concepts, the save dialog and its checkbox, linked vs own settings, what happens when a preset is deleted, export/import and conflicts, the plain-text cookie warning, the example example file as a template for site-specific settings (described generically, without naming the agency).
+- **collections-and-presets**: the concepts, the save dialog and its checkbox, linked vs own settings, what happens when a preset is deleted, export/import and conflicts, the plain-text cookie warning, the example preset file as a template for site-specific settings (described generically, without naming the agency).
 - **options**: every advanced setting with when to use it (pixel density, extra wait, mobile below 768 px, hide selectors, cookies, the localStorage key for the colour scheme, output folder, browser).
 - **command-line**: every flag from Plan 1 Task 8 with examples (the three from the old README, adapted), `--collection`, `--preset`, `--json` with an event example, exit codes, CI usage with the Linux archive.
 - **updates**: the notice, the switch, what is sent (nothing but a request to GitHub).

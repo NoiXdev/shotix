@@ -17,7 +17,7 @@ It is for two audiences at once:
 - **Everyone else** (design, marketing, project managers), who double-click an
   app and never see a terminal.
 
-Why: today the tool only runs on the machine it was built on, only for example
+Why: today the tool only runs on the machine it was built on, only for one customer's
 sites, only in German. As a NoiX product it becomes installable by anyone
 (signed and notarised on macOS, plus Windows and Linux), maintained in the open
 and documented like the other NoiX products.
@@ -61,10 +61,10 @@ and documented like the other NoiX products.
 
 ## Anti-goals (failure even if it "works")
 
-- Screenshots that are worse than today's for the example CMS sites: missing
+- Screenshots that are worse than today's for the CMS-based sites it is used on today: missing
   lazy images, reveal blocks still hidden, banners visible, sliders jumped.
 - An app that needs Node, Rust or any developer tooling installed to run.
-- example-specific behaviour hard-wired into a public product.
+- Customer-specific behaviour hard-wired into a public product.
 - Public texts (README, website, docs) that name the tech stack (Tauri, Rust,
   Chromium/CDP, Vue …). Technical docs (CONTRIBUTING, specs, plans) may.
 
@@ -149,7 +149,7 @@ for now.
   - mobile and touch emulation when `mobile` is on and width < 768,
   - emulated media `prefers-color-scheme` = theme and
     `prefers-reduced-motion: reduce`,
-  - certificate errors ignored (`*.example.test`),
+  - certificate errors ignored (self-signed certificates of local test sites),
   - user cookies set before navigation for every origin in the run,
   - the user's localStorage key set to the theme value by an init script, when
     configured.
@@ -173,10 +173,10 @@ for now.
   shapes as today, serialised with serde for the GUI.
 - **Cancellation**: a cancellation token is checked between shots. The
   in-flight page is closed and the browser shut down cleanly.
-- **Generalised example behaviour**: the hard-coded `site-theme` localStorage key,
+- **Generalised site-specific behaviour**: the hard-coded `site-theme` localStorage key,
   the `intro_seen=1` cookie and the `[x-data="toTop"]` selector are removed
   from the defaults. They become the settings `storageThemeKey`, `cookies` and
-  `hide`. The docs show an "Example sites" preset as an example, and it ships as an
+  `hide`. The docs show an "Example sites" preset, and it ships as an
   importable example file in `examples/`. The generic banner and back-to-top
   selectors stay built in.
 
@@ -345,7 +345,7 @@ existing icon. The GUI keeps the brix `noix` theme; the red is brand only.
   update-notice show and dismiss; language switch; **i18n parity** (all four
   catalogues have exactly the same keys, no empty strings).
 - **Parity check (manual, documented in the plan)**: run old and new tool on
-  two example local sites, compare the images side by side before the first
+  two local test sites of CMS-based websites, compare the images side by side before the first
   release.
 
 ## Documentation and website
@@ -359,7 +359,7 @@ files; leave them alone.
   like every other product there, structure as radarix):
   - `getting-started/installation`, `getting-started/first-screenshots`;
   - `guide/collections-and-presets`, `guide/options` (every setting explained,
-    including cookies and the localStorage key, with the example example),
+    including cookies and the localStorage key, with the example preset),
     `guide/command-line`, `guide/updates`;
   - `reference/faq`, `reference/changelog`;
   - plus the sidebar and index entries the site needs.

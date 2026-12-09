@@ -4,8 +4,8 @@ Date: 2026-12-08 · Plan 1, Task 9 · Branch `feat/shotix-v1`
 
 ## Result
 
-The new engine creates **the same images** as the old tool on the example
-CMS site. All 8 pairs have identical dimensions. Their pixels match
+The new engine creates **the same images** as the old tool on a local test
+site of a CMS-based website. All 8 pairs have identical dimensions. Their pixels match
 exactly, except for a 6-pixel, ±1 colour-value flicker that the old tool also
 shows between two of its own runs.
 
@@ -21,10 +21,11 @@ as with the old tool (16–17 s for both).
 | Tool | `node ~/_dev/screenshot-app/shoot.mjs` (run in place, unmodified) | `target/release/shotix` (`cargo build --release -p shotix-cli`) |
 | Driver | Playwright 1.65.2 (Node v24.23.0) | chromiumoxide over CDP (rustc 1.99.1) |
 | Browser | chromium-headless-shell rev 1255 = **Chrome for Testing 159.0.8154.6** (`~/Library/Caches/ms-playwright`) | **Chrome for Testing 158.0.8127.107** (pinned; `target/test-browser`, passed via `--chrome`) |
-| example settings | hard-coded (cookie `intro_seen=1`, localStorage `site-theme`, hide `[x-data="toTop"]`) | `--preset examples/example.shotix.json` (same values) |
+| Site-specific settings | hard-coded (cookie `intro_seen=1`, localStorage `site-theme`, hide `[x-data="toTop"]`) | `--preset examples/example.shotix.json` (same values) |
 | Host | macOS 27.2.1, arm64 | same |
 
-Site: local `shop`, `https://shop.example.test/` (self-signed cert).
+Site: a local test site of a CMS-based website, `https://shop.example.test/`
+(self-signed cert).
 Its page sitemap lists only four pages: `/`, `/datenschutz`,
 `/formulardaten-loeschen` and `/mcp-demo`. `/mcp-demo` currently returns a
 CMS exception (HTTP 500). The pages compared are therefore the home page and
@@ -128,7 +129,7 @@ resets the quiet timer the way Playwright's own tracker does.
   it failed 3 times out of 4 (about 18 s each). After the fix it passed 5 times
   out of 5 (about 3.5 s each).
 
-**After the fix:** two full example runs took 17.3 s and 16.4 s, against 17.3 s for
+**After the fix:** two full runs on the test site took 17.3 s and 16.4 s, against 17.3 s for
 the old tool.
 
 ### 2. On today's site, the preset's cookie and storage key change nothing (no action)

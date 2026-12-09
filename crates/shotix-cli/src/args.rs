@@ -407,7 +407,10 @@ mod tests {
             .unwrap();
         assert_eq!(job.settings.cookies.len(), 1);
         assert_eq!(job.settings.cookies[0].name, "intro_seen");
-        assert_eq!(job.settings.storage_theme_key.as_deref(), Some("site-theme"));
+        assert_eq!(
+            job.settings.storage_theme_key.as_deref(),
+            Some("site-theme")
+        );
     }
 
     #[test]
