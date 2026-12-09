@@ -15,7 +15,7 @@ but keeps none of the bundles. For the checks below that need an installer,
 run the **Package** workflow (`.github/workflows/package.yml`: Actions ›
 Package › Run workflow, from the branch to check) and download its artifacts:
 `shotix-macos-universal` (DMG), `shotix-windows-x64` (NSIS installer) and
-`shotix-linux-x64` (`.deb`, `.rpm`, AppImage). They are unsigned and carry the
+`shotix-linux-x64` (`.deb`, `.rpm`; the AppImage is dropped for 1.0, see section 1, step 3). They are unsigned and carry the
 version in `package.json`.
 
 ## 1. Before dispatching the first release
@@ -43,11 +43,12 @@ Everything here must be settled before Shotix goes public.
    `THIRD-PARTY-NOTICES.md` through `bundle.resources` in
    `src-tauri/tauri.conf.json`; the CLI archives carry the texts as well, and
    CI checks that the generated files are current (`npm run notices:check`).
-3. [ ] **AppImage bundled libraries.** The AppImage bundles system libraries
-   (WebKitGTK, GTK, GLib and others, mostly LGPL) whose texts are not in
-   `THIRD-PARTY-LICENSES.txt`. Before shipping the AppImage, either add a list
-   of the bundled libraries with the LGPL-2.1 and LGPL-3.0 texts, or drop the
-   AppImage from the Linux bundle targets.
+3. [x] **AppImage bundled libraries.** Resolved by dropping the AppImage for
+   1.0: Linux ships as `.deb` and `.rpm` only (`src-tauri/tauri.linux.conf.json`
+   limits `bundle.targets`). The AppImage bundles system libraries (WebKitGTK,
+   GTK, GLib and others, mostly LGPL) whose texts are not in
+   `THIRD-PARTY-LICENSES.txt`. Bringing it back needs the list of bundled
+   libraries plus the LGPL-2.1 and LGPL-3.0 texts.
 4. [x] **Remove the "local only" note.** At publication, delete the line
    *Local only until asked: no pushes, no repository creation.* from
    `CLAUDE.md`.
@@ -121,15 +122,14 @@ Everything here must be settled before Shotix goes public.
 16. [ ] **AppArmor and the browser sandbox (Ubuntu ≥ 23.10).** Ubuntu
     restricts unprivileged user namespaces through AppArmor
     (`sysctl kernel.apparmor_restrict_unprivileged_userns` is `1`), which the
-    browser's sandbox may need. On Ubuntu 24.04, install the `.deb` and the
-    AppImage, download the built-in browser and take a screenshot. If the
+    browser's sandbox may need. On Ubuntu 24.04, install the `.deb`,
+    download the built-in browser and take a screenshot. If the
     browser fails to start ("No usable sandbox"), decide on a remedy, for
     example an AppArmor profile shipped with the package or a documented
     step. **No `--no-sandbox` fallback** without evidence that nothing else
     works: it removes a security boundary for every page the browser opens.
-17. [ ] **AppImage launch.** The AppImage starts on a clean Ubuntu 22.04 and
-    24.04 (`chmod +x`, double-click and from a terminal), downloads the
-    browser and takes a screenshot.
+17. [x] **AppImage launch.** Not applicable for 1.0: there is no AppImage
+    (section 1, step 3). Number kept so cross-references stay valid.
 18. [ ] **Icon margin.** As on Windows: the PNGs keep the macOS margin;
     check the dock and the application grid.
 
@@ -243,7 +243,7 @@ Everything here must be settled before Shotix goes public.
      started from this path." with an own browser on Windows depends on how
      section 1, step 11 (`probe_version`) is resolved.
    - *Install*: the SmartScreen steps (section 1, step 14) and the Linux
-     install steps for the `.deb`, `.rpm` and AppImage (steps 16 and 17).
+     install steps for the `.deb` and `.rpm` (step 16).
    - *Install*: the page has no Gatekeeper note, which assumes a signed and
      notarised DMG (section 3, step 2). Add one if the DMG ships unsigned.
    - *Install*, *Updates*: `brew install --cask noixdev/tap/shotix` and
@@ -264,10 +264,9 @@ Everything here must be settled before Shotix goes public.
      (currently eight places across the docs, both project pages and the README).
    - *Gatekeeper*: if the DMG ships unsigned, add a Gatekeeper hint to the
      install page, the project page's install answer (DE + EN) and the README.
-   - *AppImage*: the command is not "next to the app" there, because the
-     command lives inside the AppImage and cannot be called from outside it.
-     Check it; the likely outcome is to point AppImage users to the `.tar.gz`
-     for the command (`command-line.md`, `install.md`, the project page).
+   - *AppImage*: not applicable for 1.0 (no AppImage is shipped). If it comes
+     back, the command lives inside the AppImage and cannot be called from
+     outside it, so point AppImage users to the `.tar.gz` for the command.
 
 ## 4. Publish the docs and the website
 

@@ -56,7 +56,7 @@ jobs:
 
       - name: Install Linux dependencies (Tauri, bundlers)
         # Ubuntu 22.04 package names, the runner the release's Linux build
-        # uses; patchelf and file are what the AppImage bundler needs.
+        # uses; patchelf and file are harmless leftovers from the AppImage days.
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -70,7 +70,7 @@ jobs:
       # Builds the command line tool as the app's sidecar first
       # (beforeBuildCommand runs scripts/build-sidecar.mjs), then every bundle
       # of the platform: DMG on macOS, the NSIS installer on Windows
-      # (tauri.windows.conf.json), deb, rpm and AppImage on Linux. No signing
+      # (tauri.windows.conf.json), deb and rpm on Linux (tauri.linux.conf.json). No signing
       # secrets reach this job, so nothing is signed or notarised.
       - name: Build the bundles
         shell: bash
@@ -95,6 +95,5 @@ jobs:
             target/**/bundle/nsis/*-setup.exe
             target/**/bundle/deb/*.deb
             target/**/bundle/rpm/*.rpm
-            target/**/bundle/appimage/*.AppImage
           if-no-files-found: error
           retention-days: 14

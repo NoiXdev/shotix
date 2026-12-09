@@ -45,7 +45,7 @@ installer is not code-signed yet, so Windows SmartScreen may warn you: choose
 
 ### Linux
 
-Download the `.deb`, `.rpm` or AppImage from the
+Download the `.deb` (Debian, Ubuntu) or the `.rpm` (Fedora and others) from the
 [latest release](https://github.com/NoiXdev/shotix/releases/latest).
 
 ## First steps
