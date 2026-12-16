@@ -20,24 +20,24 @@
     "versions:check": "node scripts/check-versions.mjs"
   },
   "dependencies": {
-    "@noix-dev/brix-core": "^1.0.0",
-    "@noix-dev/brix-tokens": "^1.0.0",
-    "@noix-dev/brix-vue": "^1.0.0",
+    "@noix-dev/brix-core": "^1.2.0",
+    "@noix-dev/brix-tokens": "^1.2.0",
+    "@noix-dev/brix-vue": "^1.2.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "vue": "^3.5.47",
-    "vue-i18n": "^11.4.27"
+    "vue-i18n": "^11.5.0"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.5",
-    "@tauri-apps/cli": "^2.10.0",
+    "@tauri-apps/cli": "^2.13.1",
     "@vitejs/plugin-vue": "^6.1.1",
     "@vue/test-utils": "^2.6.0",
     "@vue/tsconfig": "^0.9.1",
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-vue": "^10.13.0",
     "globals": "^17.15.0",
